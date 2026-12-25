@@ -147,10 +147,12 @@ Counted by feature, so roughly, against the Rust crate async-nats 0.53.0, and na
 |---|---|---|
 | Code | 35% (18 of 51) | 58% (18 of 31) |
 | Tests | 29% (15 of 51) | 48% (15 of 31) |
-| Proved safe | 35% (18 of 51) | 58% (18 of 31) |
+| Proved in bounds | 35% (18 of 51) | 58% (18 of 31) |
+| Proved never to trap | 35% (18 of 51) | 58% (18 of 31) |
+| Proved to end | 35% (18 of 51) | 58% (18 of 31) |
 | Proved right | 0% (0 of 51) | 0% (0 of 31) |
 
-Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. The three proofs of safety are counted apart: in bounds (every read and write by index stays inside its buffer), never to trap, and always to end. All three hold of 35% (18 of 51), which is the one figure the results page gives. Proved right: that it gives the right answer is proved. A function with no read by index, or nothing that can trap, is ticked only where a claim covers it, and a type or a constant has nothing to prove and is not. Computed from the committed list and results, never typed in.
 
 **Not written yet:** `Read: an error as its kind, such as an authorization failure`, `Read: the fields of INFO`, `Read: whether a server's version is recent enough`, `Write: the JSON of CONNECT from its fields`, `Headers: a value, the last value or all values of a name`, `Headers: a value added or replaced`, `Headers: the names NATS gives a meaning`, `Headers: equality`, `Status: its class, such as a client error`, `Status: the numbers NATS uses, by name`, `Subject: checked`, `Subject: equality and ordering`, `Message, headers, status and subject: Serialize and Deserialize`.
 
