@@ -15,8 +15,8 @@ As of 2026-12-25 the reader, the header reader and the writer compile with the p
 hand pass. Compared with nats-server's and nats.c's parsers on 60,016 pieces of a stream, it differs only in the
 ways listed below (Conformance); both come from the NATS project, so they count as one judge. **Its claims are proved** (Claims), for the compiler
 and options proofs/result.json names. **Called from Rust and from Python**, installed as a crate and as a wheel, it
-gives the same right answers on 25 of 25 cases and leaks nothing (conformance/routes/result.json), on x86-64 Linux
-only. Two cases of a million bytes have been added since and have not run. Neither package is published.
+gives the same right answers on 27 of 27 cases, two of them of a million bytes, and leaks nothing (conformance/routes/result.json), on x86-64 Linux
+only. Neither package is published.
 
 ## Scope
 
