@@ -158,6 +158,7 @@ LOOSER = {
     'email': [*LINE_ENDS, FOLDED],
 }
 CUT = 'a value that nats.c cuts at a zero byte, or that has a vertical tab or a form feed at an end, which it drops'
+TABBED = 'a tab before the status: nats.c skips spaces only, and takes the tab for the start of the status'
 SPACES = b' \t\n\v\f\r'
 
 
@@ -203,7 +204,12 @@ def by_client(data, ours, theirs):
     if table == grouped(status, fields, (bytes, bytes)):
         return None
     as_held = (lambda v: v.strip(SPACES).partition(b'\0')[0], lambda d: d.partition(b'\0')[0].strip(SPACES))
-    return CUT if table == grouped(status, fields, as_held) else 'DIFFERS'
+    if table == grouped(status, fields, as_held):
+        return CUT
+    if re.match(rb'NATS/1\.0 *\t', data):
+        others = {k: v for k, v in table.items() if k not in (b'Status', b'Description')}
+        return TABBED if others == grouped(None, fields, as_held) else 'DIFFERS'
+    return 'DIFFERS'
 
 
 def by_email(data, ours):
