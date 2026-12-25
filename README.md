@@ -155,9 +155,17 @@ The three do different work for the same answer:
 | Payload | A range of the buffer | Shared with its buffer, not copied | Copied |
 | Subject, header names and values | Ranges of the buffer | Copied into values of their own | Copied; headers decoded to text |
 | The line end after a payload | Checked | Skipped unseen | Skipped unseen |
-| Text checked as UTF-8 | No | The message's line and its headers | Headers only, bad bytes replaced |
-| A header's name | Checked byte by byte | Checked, and well-known names kept as a number | Checked to be ASCII without blanks |
+| Text checked as UTF-8 | No | The message's line and its headers | No; bad bytes in a header's value are replaced |
+| The subscription id | Any word | Checked to be a number | Checked to be a number |
+| Limits on the length of the line and the payload | Checked | None | None |
+| A line break that is not a carriage return and a newline | Refused | Not refused | Not refused |
+| The empty line that ends a header block | Checked | Not checked | Not checked |
+| A header's name | Checked byte by byte | Checked, and well-known names kept as a number | Checked to be ASCII without blanks; a bad one is skipped |
 | A subject | Any word | Any word | Any word |
+
+So the checks are not equal, in either direction, and cannot be made so without changing a library: async-nats checks
+UTF-8 and the subscription id, which cinch-nats leaves to its caller, and cinch-nats checks limits and line ends that
+async-nats does not. bench/checks.json lists them for each case, with the place in each source where they were read.
 
 nats-py's parser hands each message to its client, as in use; looking up the subscription and queueing the message, which
 the client does next, is left out for all three.

@@ -31,7 +31,8 @@ WARMUP = 1
 # Separate launches of the program are the method's independent unit (cinch-ports
 # portbench/README.md, "Integrity").
 LAUNCHES = 10
-# Every library checks each read against the end of its buffer, and refuses bytes that are no message.
+# Every library checks each read against the end of its buffer, and refuses bytes that are no message. What else each
+# checks differs: bench/checks.json, which record.py copies into the record.
 INPUTS = {case: {name: "verified" for name in (OURS, "async-nats-reader", "nats-py")} for case in ("small", "headers", "large")}
 
 
