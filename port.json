@@ -4,11 +4,17 @@
   "port.json",
   "upstream.json",
   "main.cinch",
+  "testee.cinch",
   "steps",
   "nats",
   "tests",
   "proofs",
   "cinch-nats.cinch",
+  "conformance/questions.py",
+  "conformance/judge.py",
+  "conformance/fetch-go.py",
+  "conformance/server",
+  "conformance/client",
   "conformance/routes",
   "package.toml",
   "LICENSE",
@@ -292,9 +298,21 @@
    "script": "steps/cinch.sh"
   },
   "fetch": {
-   "help": "the implementation the port follows, the two it is judged by and the protocol's pages, at their pins; runs none of them",
+   "help": "the upstreams at their pins, and Go with nats-server's modules, for the conformance step; runs none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
+  },
+  "conformance": {
+   "help": "this library, nats-server's parser and nats.c's on the same bytes; the verdict into conformance/verdict.txt; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/conformance.sh",
+   "bring_back": [
+    {
+     "from": "verdict.txt",
+     "to": "conformance/",
+     "as": "file"
+    }
+   ]
   }
  }
 }

@@ -13,7 +13,7 @@ the Cinch project. Where this library misreads a message, the bug is ours.
 
 As of 2026-12-25 **nothing here has been compiled, tested or proved.** The reader, the header reader, the
 writer, their tests, the claims with the false programs that must be refused, and the functions for Rust
-and Python are written. The comparison with other implementations is not written. Until a build has
+and Python are written, and so is the comparison with two other parsers. Until a build has
 passed, read every claim below as what is meant to be shown, and do not depend on this library.
 
 ## Scope
@@ -66,7 +66,8 @@ read different messages from the same bytes, so where they differ this library r
 | A header value over two lines | Refused | The lines are joined | (not read) |
 | A header block without the empty line at its end | Refused | Read | (not read) |
 
-These are from reading the sources at the pins, not from running them.
+These are from reading the sources at the pins, not yet from running them. nats.c, too, reads the bare newline, the
+byte after `PING` and the unfinished payload, and sizes of ten digits.
 
 The writer refuses a field that would change the message: a subject with a space or a line end in it, for
 one. async-nats's writer relies on its callers for that.
@@ -84,17 +85,26 @@ answer is right is tested, not proved.
 
 ## Conformance
 
-Not written yet. The protocol has no official test suite that we know of. No one implementation can judge
-all of it, because each reads one direction only:
+**Written, not run.** The protocol has no official test suite that we know of. `run.py conformance` gives this
+library and two parsers about 60,000 pieces of a stream: messages one after another, the same with one edit,
+and the same cut short.
 
-- **nats-server 2.15.4** (Go) for what a client sends.
-- **nats.c 3.15.0** (C) for what a server sends.
-- **async-nats 0.53.0** for what a server sends and for what the writer writes. This port follows it, so
-  agreement there shows that the port is faithful, not that it is right.
+- **nats-server 2.15.4** (Go) judges what a client sends. Its parser refuses a server's messages.
+- **nats.c 3.15.0** (C) judges what a server sends. Its parser refuses a client's.
 
-The first two share no source with async-nats. They are not independent of each other: the C parser has the
-Go parser's states under the same names. All three come from the NATS project, so a mistake common to the
-project would not show.
+**These count as one judge, not two.** Each covers one direction. Both come from the NATS project, and the C
+parser has the Go parser's states under the same names. A mistake the project makes everywhere would not
+show. Neither shares source with async-nats, which this port follows.
+
+Every message, field and refusal must agree, except where the table above says this library refuses more; each
+of those is recognised from the bytes. Each message read is then written by `nats/write` and given to the same
+parsers, where nothing may differ. Both parsers are built unchanged, and what stands in for the rest of the
+server and the client is in `conformance/server` and `conformance/client`.
+
+**Not covered:** header blocks, which neither parser reads (they pass the bytes on), and async-nats itself.
+
+Building nats-server takes Go 1.27.5 (BSD-3-Clause) and the eleven modules its go.sum names. `run.py fetch` puts
+them beside the upstreams' sources and installs nothing; Go checks the modules against go.sum.
 
 ## Working here
 
@@ -117,6 +127,7 @@ installed crate and wheel would.
 | `cinch-nats.cinch`, `conformance/routes/`, `package.toml`, `docs/package-readme.md` | The library as a Python wheel and a Rust crate, the calls that test both, and their page |
 | `proofs/` | The checks behind port.json's claims, and false versions of each, which must be refused |
 | `port.json`, `steps/`, `upstream.json`, `upstream-ledger.json` | What ships and runs, and what the port follows |
+| `testee.cinch`, `conformance/` | The comparison: the questions, the judge, and the two parsers' harnesses |
 | `scratch/` | This checkout's leavings, never committed |
 
 ## Licence

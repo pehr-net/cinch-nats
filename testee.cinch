@@ -1,0 +1,143 @@
+-- | Answers conformance/questions.py's questions with this library: a file of questions in, a line of
+-- answer each out. A line is the messages read, `; ` after each, then `end`, `more` or `no`, and for `no`
+-- the reason and the position; then a tab, and the messages as nats/write writes them, in hexadecimal.
+-- Bytes stand in hexadecimal after an `x`, and `-` is for a field that is not there.
+
+import data/bytes as bytes
+import data/core (Bool, Cons, Err, List, Nil, None, Ok, Option, Some)
+import data/list (reverse)
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
+import data/string (String)
+import data/string as string
+import effect/process (args)
+import nats/error (error-text)
+import nats/message (Connect, Deliver, Failure, Info, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe, usual)
+import nats/part (NoNumber, Number, Part, between, byte-at, line-end, number-of, part-of)
+import nats/read (Got, More, Refused, read)
+import nats/write (write)
+import portlib/file (slurp)
+
+digit: I64 -> String
+digit d =
+  if d < 10 then string/from-i64 d
+    else if d == 10 then "a"
+    else if d == 11 then "b"
+    else if d == 12 then "c"
+    else if d == 13 then "d"
+    else if d == 14 then "e"
+    else "f"
+
+-- | The bytes from `p`, the last first, as pairs of digits put before `acc`.
+#[decreases(p - from)]
+pairs: Bytes -> I64 -> I64 -> List String -> List String
+pairs b from p acc =
+  if from < p then
+      let at = wrapping-sub-i64 p 1 in
+      let c = byte-at b at in
+      pairs b from at (digit (high c 0) : digit (low c) : acc)
+    else acc
+
+low: I64 -> I64
+low c = wrapping-sub-i64 c (sixteens (high c 0))
+
+sixteens: I64 -> I64
+sixteens n = let two = wrapping-add-i64 n n in let four = wrapping-add-i64 two two in
+  let eight = wrapping-add-i64 four four in wrapping-add-i64 eight eight
+
+-- | How many sixteens a byte holds, counted up from `n`.
+#[decreases(16 - n)]
+high: I64 -> I64 -> I64
+high c n = if n < 15 && sixteens (wrapping-add-i64 n 1) <= c then high c (wrapping-add-i64 n 1) else n
+
+hex: Part -> List String -> List String
+hex s acc = pairs s.buf s.from s.to acc
+
+field: Part -> List String -> List String
+field s acc = " x" : hex s acc
+
+maybe: Option Part -> List String -> List String
+maybe x acc = case x of
+  None -> " -" : acc
+  Some s -> field s acc
+
+shown: Message -> String
+shown m = string/concat-all (case m of
+  Ping -> ["ping"]
+  Pong -> ["pong"]
+  Okay -> ["ok"]
+  Info json -> "info" : field json []
+  Connect json -> "connect" : field json []
+  Failure what -> "err" : field what []
+  Subscribe subject group sid -> "sub" : field subject (maybe group (field sid []))
+  Unsubscribe sid most -> "unsub" : field sid [string/concat " " (count most)]
+  Publish subject reply headers payload -> "pub" : field subject (maybe reply (maybe headers (field payload [])))
+  Deliver subject sid reply headers payload ->
+    "msg" : field subject (field sid (maybe reply (maybe headers (field payload [])))))
+
+count: Option I64 -> String
+count x = case x of
+  None -> "-"
+  Some n -> string/from-i64 n
+
+written: Message -> String
+written m = case write m of
+  Err _ -> ""
+  Ok b -> string/concat-all (hex (part-of b) [])
+
+-- | Whether each proper prefix of the message from `p` to `e` asks for more, tried up to `q`.
+#[decreases(q - p)]
+cuts: Bytes -> I64 -> I64 -> Bool
+cuts b p q =
+  if p < q then
+      case read usual (Part { buf = b, from = p, to = wrapping-sub-i64 q 1 }) of
+        More _ -> cuts b p (wrapping-sub-i64 q 1)
+        _ -> false
+    else true
+
+-- | The answer to the bytes from `p` to `n`.
+#[decreases(n - p)]
+answer: Bytes -> I64 -> I64 -> I64 -> List String -> List String -> String
+answer b n begun p said again =
+  if p < n then
+      case read usual (Part { buf = b, from = p, to = n }) of
+        More _ -> finish "more" said again
+        Refused e ->
+          finish (string/concat-all ["no ", error-text e, " @", string/from-i64 (wrapping-sub-i64 p begun)]) said again
+        Got m q ->
+          let whole = wrapping-sub-i64 q p > 600 || cuts b p q in
+          if whole == false then finish "a cut message did not ask for more" said again
+            else if p < q then answer b n begun q ("; " : shown m : said) (written m : again)
+            else finish "stood still" said again
+    else finish "end" said again
+
+finish: String -> List String -> List String -> String
+finish what said again = string/concat-all [string/concat-all (reverse said), what, "\t", string/concat-all (reverse again), "\n"]
+
+-- | Each question is a letter, a space, its length in digits, a newline and its bytes.
+#[decreases(n - p)]
+answers: Bytes -> I64 -> I64 -> List String -> List String
+answers b n p acc =
+  if p < n then
+      let all = part-of b in
+      let e = line-end b n p in
+      let from = wrapping-add-i64 e 1 in
+      case number-of (between all (wrapping-add-i64 p 2) e) of
+        NoNumber -> "a question without a length\n" : acc
+        Number size ->
+          let next = wrapping-add-i64 from size in
+          let more = answer b next from from [] [] : acc in
+          if p < next then answers b n next more else more
+    else acc
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons path _) -> do
+      got <- slurp path
+      case got of
+        None -> 2
+        Some b -> do
+          _ <- ioWrite (string/to-bytes (string/concat-all (reverse (answers b (bytes/len-i64 b) 0 []))))
+          0
+    _ -> 2
