@@ -66,8 +66,10 @@ read different messages from the same bytes, so where they differ this library r
 | A header value over two lines | Refused | The lines are joined | (not read) |
 | A header block without the empty line at its end | Refused | Read | (not read) |
 
-These are from reading the sources at the pins, not yet from running them. nats.c, too, reads the bare newline, the
-byte after `PING` and the unfinished payload, and sizes of ten digits.
+nats.c, too, reads the bare newline, the bytes after `PING`, the payload without its line end and sizes of ten digits.
+It hands a message over at the carriage return after its payload, where this library waits for the newline. It
+keeps an id as a number, so one that is not a number below 2^63 is refused or changed there, and kept here.
+async-nats's column is from reading its source, not from running it.
 
 The writer refuses a field that would change the message: a subject with a space or a line end in it, for
 one. async-nats's writer relies on its callers for that.
@@ -85,7 +87,8 @@ answer is right is tested, not proved.
 
 ## Conformance
 
-**Written, not run.** The protocol has no official test suite that we know of. `run.py conformance` gives this
+**The first run found a fault in this library, since fixed: a zero byte before an operation's name was ignored. The
+run after the fix has not ended.** The protocol has no official test suite that we know of. `run.py conformance` gives this
 library and two parsers about 60,000 pieces of a stream: messages one after another, the same with one edit,
 and the same cut short.
 
@@ -98,7 +101,8 @@ show. Neither shares source with async-nats, which this port follows.
 
 Every message, field and refusal must agree, except where the table above says this library refuses more; each
 of those is recognised from the bytes. Each message read is then written by `nats/write` and given to the same
-parsers, where nothing may differ. Both parsers are built unchanged, and what stands in for the rest of the
+parsers, where nothing may differ but the ids nats.c cannot hold. `UNSUB 1 0` and `UNSUB 1` count as one answer,
+since nats-server does the same for both. Both parsers are built unchanged, and what stands in for the rest of the
 server and the client is in `conformance/server` and `conformance/client`.
 
 **Not covered:** header blocks, which neither parser reads (they pass the bytes on), and async-nats itself.

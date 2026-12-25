@@ -1,9 +1,11 @@
 -- | A case for each way the reader refuses a message, and each limit from both sides.
 
+import data/bytes as bytes
 import data/core (List, Option)
 import data/string (String)
+import nats/copy (join)
 import nats/message (Limits)
-import nats/part (Part)
+import nats/part (Part, part-of)
 import nats/read (read)
 import tests/check (Outcome, expect-text, outcome)
 import tests/say (part, said, step)
@@ -34,6 +36,7 @@ refuse-tests _ = [
     gives "ONE\r\n" "UnknownOperation",
     gives " PING\r\n" "UnknownOperation",
     gives "PINGS\r\n" "UnknownOperation",
+    expect-text "a zero byte before PING" (step (read small (part-of (join [part-of (bytes/new 1), part "PING\r\n"])))) "UnknownOperation",
     gives "+OKAY\r\n" "UnknownOperation",
     gives "INFO{}\r\n" "UnknownOperation",
     gives "CONNECTED {}\r\n" "UnknownOperation"

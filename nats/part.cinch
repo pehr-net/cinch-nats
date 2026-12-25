@@ -69,9 +69,10 @@ holds-break s = line-end s.buf s.to s.from < s.to || blank-from s.buf s.to s.fro
 -- Words -------------------------------------------------------------------------------------
 
 -- | A word of up to 7 bytes as one number: its letters in lower case, the first the most
--- significant. 0 for no word or a longer one.
+-- significant, under a leading 1 that keeps a word with a zero byte in front apart from the word
+-- without it. 0 for no word or a longer one.
 word-key: Part -> I64
-word-key s = if s.from < s.to && size-of s <= 7 then key-from s.buf s.to s.from 0 else 0
+word-key s = if s.from < s.to && size-of s <= 7 then key-from s.buf s.to s.from 1 else 0
 
 #[decreases(n - p)]
 key-from: Bytes -> I64 -> I64 -> I64 -> I64

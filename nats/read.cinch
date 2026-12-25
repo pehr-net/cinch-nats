@@ -74,18 +74,18 @@ operation limits s line after =
   let w = blank-from line.buf line.to line.from in
   let rest = between line (past-blanks line.buf line.to w) line.to in
   case word-key (between line line.from w) of
-    1885957735 -> alone Ping rest after                                     -- ping
-    1886350951 -> alone Pong rest after                                     -- pong
-    2846571 -> alone Okay rest after                                        -- +ok
-    761623154 -> text Failure rest after                                    -- -err
-    1768842863 -> text Info rest after                                      -- info
-    27988542783578996 -> text Connect rest after                            -- connect
-    7566690 -> subscribe (arguments rest) after                             -- sub
-    504364234082 -> unsubscribe (arguments rest) after                      -- unsub
-    7370082 -> publish limits s (arguments rest) after                      -- pub
-    1752200546 -> publish-headers limits s (arguments rest) after           -- hpub
-    7172967 -> deliver limits s (arguments rest) after                      -- msg
-    1752003431 -> deliver-headers limits s (arguments rest) after           -- hmsg
+    6180925031 -> alone Ping rest after                                     -- ping
+    6181318247 -> alone Pong rest after                                     -- pong
+    19623787 -> alone Okay rest after                                        -- +ok
+    5056590450 -> text Failure rest after                                    -- -err
+    6063810159 -> text Info rest after                                      -- info
+    100046136821506932 -> text Connect rest after                            -- connect
+    24343906 -> subscribe (arguments rest) after                             -- sub
+    1603875861858 -> unsubscribe (arguments rest) after                      -- unsub
+    24147298 -> publish limits s (arguments rest) after                      -- pub
+    6047167842 -> publish-headers limits s (arguments rest) after           -- hpub
+    23950183 -> deliver limits s (arguments rest) after                      -- msg
+    6046970727 -> deliver-headers limits s (arguments rest) after           -- hmsg
     _ -> Refused UnknownOperation
 
 alone: Message -> Part -> I64 -> Step

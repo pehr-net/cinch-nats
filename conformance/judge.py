@@ -5,7 +5,8 @@ what a client sends, nats.c's for what a server sends (README, "Conformance").
 
 OURS, SERVER and CLIENT are the programs steps/conformance.sh builds. Exit 1 on any difference that is not
 one of those the README lists; each of those is recognised by the bytes in question, never by our answer alone.
-Then every message read is written by nats/write, and what was written is asked again: there nothing may differ.
+Then every message read is written by nats/write, and what was written is asked again: there nothing may differ but the ids
+that nats.c cannot hold.
 """
 import re
 import subprocess
@@ -51,12 +52,18 @@ def parts(answer):
     return read, last
 
 
+UNHELD = 'no 63-bit number'
+
+
+ID = 'an id that is no number below 2^63: refused or changed by the judge, kept here'
+
+
 def as_number(m):
     """nats.c keeps a subscription id as a number; ours keeps its bytes."""
     if m.startswith('msg '):
         w = m.split(' ')
         sid = bytes.fromhex(w[2][1:])
-        w[2] = str(int(sid)) if re.fullmatch(rb'\d+', sid) else 'not a number'
+        w[2] = str(int(sid)) if re.fullmatch(rb'\d+', sid) and int(sid) < 2**63 else UNHELD
         return ' '.join(w)
     return m
 
@@ -66,6 +73,8 @@ def compare(side, data, ours, theirs):
     (a, end), (b, their_end) = parts(ours), parts(theirs)
     if side == 's':
         a = [as_number(m) for m in a]
+    else:   # To unsubscribe after no more messages is to unsubscribe at once, and nats-server keeps no difference.
+        a = [re.sub(r'^(unsub \S+) 0$', r'\1 -', m) for m in a]
     why, _, at = end.partition(' @')
     if a == b and why.split(' ')[0] == their_end:
         return None
@@ -77,8 +86,12 @@ def compare(side, data, ours, theirs):
         for what, reason, look in STRICTER['both'] + STRICTER[side]:
             if (reason is None or why == 'no ' + reason) and re.match(look, data[int(at):]):
                 return 'read by the judge, refused here: ' + what
-    if side == 's' and their_end == 'no' and len(a) > len(b) and a[:len(b)] == b and ' not a number ' in a[len(b)]:
-        return 'refused by the judge, read here: a subscription id that is not a number'
+    if side == 's':
+        first = next((i for i, m in enumerate(a) if b[i:i + 1] != [m]), None)
+        if first is not None and f' {UNHELD} ' in a[first]:
+            return ID
+        if end == their_end == 'more' and b[:-1] == a and data.endswith(b'\r') and b[-1].startswith('msg '):
+            return 'handed over by the judge at the carriage return, before the newline this library waits for'
     return 'DIFFERS'
 
 
@@ -88,7 +101,7 @@ def run(title, asked, programs, work, strict=False):
     ours, server, client = (ask(p, path) for p in programs)
     if not len(asked) == len(ours) == len(server) == len(client):
         sys.exit(f'{title}: {len(asked)} questions; answers: {len(ours)}, {len(server)}, {len(client)}')
-    seen, agreed, listed, read, wrong = Counter(), Counter(), Counter(), Counter(), 0
+    seen, agreed, listed, read, shown, wrong = Counter(), Counter(), Counter(), Counter(), Counter(), 0
     written = []
     for (side, data), line, c, s in zip(asked, ours, server, client):
         answer, _, again = line.partition('\t')
@@ -99,9 +112,10 @@ def run(title, asked, programs, work, strict=False):
         written.append((side, bytes.fromhex(again)))
         if found is None:
             agreed[side] += 1
-        elif found == 'DIFFERS' or strict:
+        elif found == 'DIFFERS' or strict and found != ID:
             wrong += 1
-            if wrong <= 25:
+            shown[side] += 1
+            if shown[side] <= 15:
                 print('DIFFERS', side, data[:200], '\n  ours  ', answer[:300], '\n  theirs', theirs[:300])
         else:
             listed[side, found] += 1
