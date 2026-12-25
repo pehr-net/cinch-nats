@@ -311,6 +311,11 @@
      "from": "verdict.txt",
      "to": "conformance/",
      "as": "file"
+    },
+    {
+     "from": "result.json",
+     "to": "conformance/",
+     "as": "file"
     }
    ]
   }

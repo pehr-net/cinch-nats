@@ -1,13 +1,16 @@
 """Hold this library's reading and writing against the two parsers of the NATS project: nats-server's for
 what a client sends, nats.c's for what a server sends (README, "Conformance").
 
-    judge.py OURS SERVER CLIENT WORK
+    judge.py OURS SERVER CLIENT WORK RESULT
 
 OURS, SERVER and CLIENT are the programs steps/conformance.sh builds. Exit 1 on any difference that is not
 one of those the README lists; each of those is recognised by the bytes in question, never by our answer alone.
 Then every message read is written by nats/write, and what was written is asked again: there nothing may differ but the ids
-that nats.c cannot hold.
+that nats.c cannot hold. The counts go to RESULT, the listed differences in a section of their own and in no total.
 """
+import datetime
+import json
+import os
 import re
 import subprocess
 import sys
@@ -18,6 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import questions  # noqa: E402
 
 SEED, COUNT = 20261225, 20000
+SUITE = ("generated client and server messages, whole, split, joined and damaged, read and written again, held against "
+         "nats-server's parser for what a client sends and nats.c's for what a server sends")
 
 # Where this library refuses and a judge reads on: our reason, and what the bytes from there must look like.
 # `both` is for either judge.
@@ -95,7 +100,7 @@ def compare(side, data, ours, theirs):
     return 'DIFFERS'
 
 
-def run(title, asked, programs, work, strict=False):
+def run(title, asked, programs, work, sections, strict=False):
     path = work / 'questions.bin'
     path.write_bytes(questions.pack(asked))
     ours, server, client = (ask(p, path) for p in programs)
@@ -121,6 +126,10 @@ def run(title, asked, programs, work, strict=False):
             listed[side, found] += 1
     for side, who in ('c', 'nats-server'), ('s', 'nats.c'):
         print(f'{title}, {who}: {agreed[side]} of {seen[side]} answers the same')
+        apart = sum(n for (of, _), n in listed.items() if of == side)
+        sections[f'{title}, {who}'] = {'passed': agreed[side], 'total': seen[side] - apart}
+        if apart:
+            sections[f'{title}, {who}: differs as the README lists, not in the total'] = {'passed': apart, 'total': apart}
         for (of, what), n in sorted(listed.items()):
             if of == side:
                 print(f'    {n} {what}')
@@ -128,13 +137,19 @@ def run(title, asked, programs, work, strict=False):
     return wrong, [(side, b) for side, b in written if b]
 
 
-def main(ours, server, client, work):
+def main(ours, server, client, work, result):
     work = Path(work)
     work.mkdir(parents=True, exist_ok=True)
-    programs = ours, server, client
-    wrong, written = run('read', list(questions.questions(SEED, COUNT)), programs, work)
-    again, _ = run('written', written, programs, work, strict=True)
+    programs, sections = (ours, server, client), {}
+    wrong, written = run('read', list(questions.questions(SEED, COUNT)), programs, work, sections)
+    again, _ = run('written', written, programs, work, sections, strict=True)
     print(f'{wrong + again} differences not listed')
+    judged = [s for name, s in sections.items() if 'not in the total' not in name]
+    commit = os.environ.get('PORT_COMMIT')
+    Path(result).write_text(json.dumps({
+        'suite': SUITE, 'passed': sum(s['passed'] for s in judged), 'total': sum(s['total'] for s in judged),
+        'date': datetime.datetime.now(datetime.UTC).date().isoformat(), **({'port_commit': commit} if commit else {}),
+        'sections': sections}, indent=1) + '\n')
     return 1 if wrong or again else 0
 
 

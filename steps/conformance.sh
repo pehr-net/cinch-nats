@@ -24,5 +24,5 @@ export GOROOT="$PORT_SRC/go" GOPATH="$at/gopath" GOCACHE="$at/gocache" GOTOOLCHA
 CINCH_SHARED_CACHE="$CINCH_STAGE3_CACHE" "$CINCH_PROJECT" --stage "$CINCH_STAGE3" --root . \
   --out "$PORT_CACHE/programs" --opt "${1:-2}" testee.cinch 2>&1 | tail -3
 
-PYTHONDONTWRITEBYTECODE=1 python3 conformance/judge.py "$PORT_CACHE/programs/testee" "$at/server" "$at/client" "$at/work" \
+PYTHONDONTWRITEBYTECODE=1 python3 conformance/judge.py "$PORT_CACHE/programs/testee" "$at/server" "$at/client" "$at/work" "$PORT_OUT/result.json" \
   | tee "$PORT_OUT/verdict.txt"
