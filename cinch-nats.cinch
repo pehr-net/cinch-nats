@@ -45,15 +45,15 @@ code e = case e of
   BadField -> 17
 
 next-message: RawPtr U8 -> I64 -> I64 -> I64 -> I64 -> I64
-next-message data len line json-line payload =
-  case read (Limits { line = line, json-line = json-line, payload = payload }) (part-of (lent-bytes data len)) of
+next-message at len line json-line payload =
+  case read (Limits { line = line, json-line = json-line, payload = payload }) (part-of (lent-bytes at len)) of
     Got _ after -> after
     More _ -> 0
     Refused e -> wrapping-sub-i64 0 (code e)
 
 check-headers: RawPtr U8 -> I64 -> I64
-check-headers data len =
-  let s = part-of (lent-bytes data len) in
+check-headers at len =
+  let s = part-of (lent-bytes at len) in
   case header/start s of
     header/BadStart e -> code e
     header/Started _ p -> fields s s.to p
