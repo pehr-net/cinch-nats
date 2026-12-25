@@ -4,7 +4,7 @@
 -- Bytes stand in hexadecimal after an `x`, and `-` is for a field that is not there.
 
 import data/bytes as bytes
-import data/core (Bool, Cons, Err, List, Nil, None, Ok, Option, Some)
+import data/core (Cons, Err, List, Nil, None, Ok, Option, Some)
 import data/list (reverse)
 import data/machine (wrapping-add-i64, wrapping-sub-i64)
 import data/string (String)
