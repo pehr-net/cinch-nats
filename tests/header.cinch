@@ -1,0 +1,76 @@
+-- | Header blocks: their fields, their status, and why one is refused.
+
+import data/core (List, None, Option, Some)
+import data/string (String)
+import data/string as string
+import nats/error (error-text)
+import nats/header (BadStart, End, Field, Refused, Started, Status, next, start)
+import nats/part (Part)
+import tests/check (Outcome, expect-text, outcome)
+import tests/say (part, plain)
+
+export header-tests
+
+fields: Part -> I64 -> Nat -> String
+fields s p k =
+  if k == 0 then "too many"
+    else case next s p of
+      Field name value q -> string/concat-all [plain name, "=", plain value, "; ", fields s q (k - 1)]
+      End -> "end"
+      Refused e -> error-text e
+
+block: Part -> String
+block s = case start s of
+  BadStart e -> error-text e
+  Started status p -> string/concat (status-text status) (fields s p 20)
+
+status-text: Option Status -> String
+status-text status = case status of
+  None -> ""
+  Some x -> string/concat-all [string/from-i64 x.code, "(", plain x.description, ") "]
+
+gives: String -> String -> Option String
+gives x want = expect-text x (block (part x)) want
+
+header-tests: Unit -> List Outcome
+header-tests _ = [
+  outcome "fields" [
+    gives "NATS/1.0\r\n\r\n" "end",
+    gives "NATS/1.0\r\nBREAKFAST: donut\r\nLUNCH: burger\r\n\r\n" "BREAKFAST=donut; LUNCH=burger; end",
+    gives "NATS/1.0\r\nBREAKFAST: donut\r\nBREAKFAST: eggs\r\n\r\n" "BREAKFAST=donut; BREAKFAST=eggs; end",
+    gives "NATS/1.0\r\na:\t b c \t\r\nb:\r\nc: x:y\r\n\r\n" "a=b c; b=; c=x:y; end"
+  ],
+  outcome "a status" [
+    gives "NATS/1.0 503\r\n\r\n" "503() end",
+    gives "NATS/1.0 404 No Messages\r\n\r\n" "404(No Messages) end",
+    gives "NATS/1.0  100  Idle Heartbeat \r\nLast: 7\r\n\r\n" "100(Idle Heartbeat) Last=7; end",
+    gives "NATS/1.0 \r\n\r\n" "end",
+    gives "NATS/1.0 99\r\n\r\n" "BadStatus",
+    gives "NATS/1.0 099\r\n\r\n" "BadStatus",
+    gives "NATS/1.0 1000\r\n\r\n" "BadStatus",
+    gives "NATS/1.0 OK\r\n\r\n" "BadStatus"
+  ],
+  outcome "a version" [
+    gives "" "HeadersUnended",
+    gives "NATS/1.0" "HeadersUnended",
+    gives "NATS/1.0\r" "HeadersUnended",
+    gives "NATS/1.1\r\n\r\n" "BadHeaderVersion",
+    gives "nats/1.0\r\n\r\n" "BadHeaderVersion",
+    gives "NATS/1.0503\r\n\r\n" "BadHeaderVersion",
+    gives "NATS\r\n\r\n" "BadHeaderVersion"
+  ],
+  outcome "a name" [
+    gives "NATS/1.0\r\nabc\r\n\r\n" "BadHeaderName",
+    gives "NATS/1.0\r\n: x\r\n\r\n" "BadHeaderName",
+    gives "NATS/1.0\r\na b: x\r\n\r\n" "BadHeaderName",
+    gives "NATS/1.0\r\na : x\r\n\r\n" "BadHeaderName",
+    gives "NATS/1.0\r\na: x\r\n folded\r\n\r\n" "a=x; BadHeaderName"
+  ],
+  outcome "an end" [
+    gives "NATS/1.0\r\n" "HeadersUnended",
+    gives "NATS/1.0\r\na: x\r\n" "a=x; HeadersUnended",
+    gives "NATS/1.0\r\n\r\na: x\r\n\r\n" "HeadersEndEarly",
+    gives "NATS/1.0\r\na: x\n\r\n" "BareNewline",
+    gives "NATS/1.0\r\na: x\ry\r\n\r\n" "StrayReturn"
+  ]
+]

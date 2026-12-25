@@ -1,0 +1,57 @@
+-- | Copies of parts, the only place in the library that takes memory by a length. The length is that
+-- of bytes already held, and only the writer and callers come here.
+--
+-- `copy-of` has the shape of cinch-dwarf's (dwarf/read.cinch).
+
+import data/bytes as bytes
+import data/core (Cons, List, Nil)
+import data/machine (wrapping-sub-i64)
+import data/nat as nat
+import nats/part (Part)
+
+export copy-of, join
+
+nat-of: I64 -> Nat
+nat-of x = if 0 <= x then nat/from-i64 x else 0
+
+-- | A copy of a part's bytes; none when it is not a range of its buffer.
+copy-of: Part -> Bytes
+copy-of s = join (Cons s Nil)
+
+-- | The parts' bytes one after another. A part that is not a range of its buffer adds none.
+join: List Part -> Bytes
+join parts =
+  let out = bytes/new (total parts 0) in
+  let _ = fill out 0 parts in
+  out
+
+-- | How many bytes a part has that can be copied.
+available: Part -> Nat
+available s =
+  let lo = s.from in
+  let hi = s.to in
+  if 0 <= lo && lo <= hi && hi <= bytes/len-i64 s.buf then nat-of (wrapping-sub-i64 hi lo) else 0
+
+total: List Part -> Nat -> Nat
+total parts n = case parts of
+  Nil -> n
+  Cons s rest -> total rest (n + available s)
+
+fill: Bytes -> Nat -> List Part -> Unit
+fill out at parts = case parts of
+  Nil -> ()
+  Cons s rest ->
+    let size = available s in
+    let _ = put out at s size in
+    fill out (at + size) rest
+
+-- | Copy the first `size` bytes of `s` to `at`, when both ranges hold them.
+put: Bytes -> Nat -> Part -> Nat -> Unit
+put out at s size =
+  let lo = s.from in
+  let b = s.buf in
+  if 0 <= lo then
+      let start = nat/from-i64 lo in
+      if start + size <= bytes/len b && at + size <= bytes/len out then bytes/copy-range out b at start size
+        else ()
+    else ()

@@ -1,0 +1,86 @@
+-- | Messages written, read back, and refused for a field that would change their meaning.
+
+import data/core (Err, List, None, Ok, Option, Some)
+import data/string (String)
+import data/string as string
+import nats/error (error-text)
+import nats/message (Connect, Deliver, Failure, Info, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe, usual)
+import nats/part (Part, part-of)
+import nats/read (Got, More, Refused, read)
+import nats/write (header-block, write)
+import tests/check (Outcome, expect-text, outcome)
+import tests/say (part, plain, shown)
+
+export write-tests
+
+written: Message -> String
+written m = case write m of
+  Err e -> error-text e
+  Ok b -> plain (part-of b)
+
+-- | The message as written, when the reader gives the same message back; else what it gives.
+gives: Message -> String -> Option String
+gives m want = expect-text (shown m) (both-ways m) want
+
+both-ways: Message -> String
+both-ways m = case write m of
+  Err e -> error-text e
+  Ok b -> case read usual (part-of b) of
+    Got again _ -> if string/compare (shown again) (shown m) == 0 then plain (part-of b) else string/concat "read back as " (shown again)
+    More _ -> "read back as part of a message"
+    Refused e -> string/concat "refused when read back: " (error-text e)
+
+block: List (Part, Part) -> String
+block xs = case header-block xs of
+  Err e -> error-text e
+  Ok b -> plain (part-of b)
+
+write-tests: Unit -> List Outcome
+write-tests _ = [
+  outcome "without a payload" [
+    gives Ping "PING\r\n",
+    gives Pong "PONG\r\n",
+    gives Okay "+OK\r\n",
+    gives (Info (part "{}")) "INFO {}\r\n",
+    gives (Connect (part "{\"a\": 1}")) "CONNECT {\"a\": 1}\r\n",
+    gives (Failure (part "'Slow Consumer'")) "-ERR 'Slow Consumer'\r\n",
+    gives (Subscribe (part "FOO") None (part "1")) "SUB FOO 1\r\n",
+    gives (Subscribe (part "BAR") (Some (part "G1")) (part "44")) "SUB BAR G1 44\r\n",
+    gives (Unsubscribe (part "1") None) "UNSUB 1\r\n",
+    gives (Unsubscribe (part "1") (Some 5)) "UNSUB 1 5\r\n"
+  ],
+  outcome "with a payload" [
+    gives (Publish (part "FOO") None None (part "Hello NATS!")) "PUB FOO 11\r\nHello NATS!\r\n",
+    gives (Publish (part "NOTIFY") None None (part "")) "PUB NOTIFY 0\r\n\r\n",
+    gives (Publish (part "FRONT.DOOR") (Some (part "JOKE.22")) (Some (part "NATS/1.0\r\nA: b\r\n\r\n")) (part "Knock"))
+      "HPUB FRONT.DOOR JOKE.22 18 23\r\nNATS/1.0\r\nA: b\r\n\r\nKnock\r\n",
+    gives (Deliver (part "a") (part "9") None None (part "x\r\ny")) "MSG a 9 4\r\nx\r\ny\r\n",
+    gives (Deliver (part "a") (part "9") (Some (part "r")) (Some (part "NATS/1.0 503\r\n\r\n")) (part ""))
+      "HMSG a 9 r 16 16\r\nNATS/1.0 503\r\n\r\n\r\n"
+  ],
+  outcome "a header block" [
+    expect-text "no field" (block []) "NATS/1.0\r\n\r\n",
+    expect-text "two fields" (block [(part "a", part "x"), (part "b", part "")]) "NATS/1.0\r\na: x\r\nb: \r\n\r\n",
+    expect-text "a value that ends its line" (block [(part "a", part "x\r\nb: y")]) "BadField",
+    expect-text "a name that ends its line" (block [(part "a: x\r\nb", part "y")]) "BadHeaderName",
+    expect-text "no name" (block [(part "", part "y")]) "BadHeaderName",
+    expect-text "a name with a colon" (block [(part "a:b", part "y")]) "BadHeaderName",
+    expect-text "a name with a space" (block [(part "a b", part "y")]) "BadHeaderName"
+  ],
+  outcome "a field refused" [
+    expect-text "a subject that ends its line" (written (Publish (part "a 0\r\n\r\nPUB b") None None (part ""))) "BadField",
+    expect-text "a subject with a space" (written (Subscribe (part "a b") None (part "1"))) "BadField",
+    expect-text "a subject with a tab" (written (Subscribe (part "a\tb") None (part "1"))) "BadField",
+    expect-text "no subject" (written (Subscribe (part "") None (part "1"))) "EmptyField",
+    expect-text "an empty reply" (written (Publish (part "a") (Some (part "")) None (part ""))) "EmptyField",
+    expect-text "an empty group" (written (Subscribe (part "a") (Some (part "")) (part "1"))) "EmptyField",
+    expect-text "a subscription id with a newline" (written (Unsubscribe (part "1\n") None)) "BadField",
+    expect-text "JSON over two lines" (written (Connect (part "{\r\n}"))) "BadField",
+    expect-text "JSON after a blank" (written (Connect (part " {}"))) "BadField",
+    expect-text "no JSON" (written (Info (part ""))) "EmptyField",
+    expect-text "a count below 0" (written (Unsubscribe (part "1") (Some (-1)))) "BadNumber",
+    expect-text "a count too large" (written (Unsubscribe (part "1") (Some 1000000000))) "BadNumber",
+    expect-text "a header block without its end" (written (Publish (part "a") None (Some (part "NATS/1.0\r\n")) (part ""))) "HeadersUnended",
+    expect-text "a header block with more behind it" (written (Publish (part "a") None (Some (part "NATS/1.0\r\n\r\nx\r\n")) (part ""))) "HeadersEndEarly"
+  ]
+]

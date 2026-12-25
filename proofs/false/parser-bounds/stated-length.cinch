@@ -1,0 +1,19 @@
+-- | False bounds: a payload copied by the length its message states, without the test that the
+-- buffer holds it.
+
+import data/bytes as bytes
+import data/core
+import data/nat as nat
+
+payload: Bytes -> I64 -> I64 -> Bytes
+payload b after n =
+  if 0 <= after && 0 <= n then
+      let at = nat/from-i64 after in
+      let size = nat/from-i64 n in
+      let out = bytes/new size in
+      let _ = bytes/copy-range out b 0 at size in
+      out
+    else bytes/new 0
+
+main: [IO] Int
+main = if eq-i64 (bytes/len-i64 (payload (bytes/new 4) 0 2)) 2 then 0 else 1

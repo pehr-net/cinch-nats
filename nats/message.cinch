@@ -1,0 +1,37 @@
+-- | The client protocol's messages, both directions in one type. Every field is the bytes as sent.
+--
+-- Upstream (upstream.json): nats.rs async-nats/v0.53.0 at 808c14902, async-nats/src/lib.rs (`ServerOp`
+-- and `ClientOp`).
+
+import data/core (Option)
+import nats/part (Part)
+
+export Message (..), Limits (..), usual
+
+data Message
+  -- `INFO`: JSON, not read here.
+  | Info Part
+  -- `CONNECT`: JSON, not read here.
+  | Connect Part
+  -- `PUB` and `HPUB`: subject, reply subject, header block and payload.
+  | Publish Part (Option Part) (Option Part) Part
+  -- `SUB`: subject, queue group, subscription id.
+  | Subscribe Part (Option Part) Part
+  -- `UNSUB`: subscription id, and after how many messages.
+  | Unsubscribe Part (Option I64)
+  -- `MSG` and `HMSG`: subject, subscription id, reply subject, header block and payload.
+  | Deliver Part Part (Option Part) (Option Part) Part
+  | Ping
+  | Pong
+  -- `+OK`
+  | Okay
+  -- `-ERR`: the text as sent, which usually stands in single quotes.
+  | Failure Part
+
+-- | The most the reader takes, in bytes: a control line without its end, the same for `INFO` and
+-- `CONNECT`, whose JSON can be long, and a payload with its headers.
+data Limits = { line: I64, json-line: I64, payload: I64 }
+
+-- | nats-server's defaults for a line and a payload; for JSON, ours.
+usual: Limits
+usual = Limits { line = 4096, json-line = 1048576, payload = 1048576 }

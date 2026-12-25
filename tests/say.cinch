@@ -1,0 +1,59 @@
+-- | Messages and the reader's answers as text, for the tests to compare.
+
+import data/core (None, Option, Some)
+import data/string (String)
+import data/string as string
+import nats/copy (copy-of)
+import nats/error (error-text)
+import nats/message (Connect, Deliver, Failure, Info, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe, usual)
+import nats/part (Part, part-of)
+import nats/read (Got, More, Refused, Step, read)
+
+export part, plain, said, shown, step
+
+part: String -> Part
+part x = part-of (string/to-bytes x)
+
+plain: Part -> String
+plain s = case string/from-bytes (copy-of s) of
+  Some x -> x
+  None -> "not text"
+
+-- | A part in square brackets, so that an empty one shows.
+boxed: Part -> String
+boxed s = string/concat-all ["[", plain s, "]"]
+
+maybe: Option Part -> String
+maybe x = case x of
+  None -> "-"
+  Some s -> boxed s
+
+count: Option I64 -> String
+count x = case x of
+  None -> "-"
+  Some n -> string/from-i64 n
+
+shown: Message -> String
+shown m = case m of
+  Ping -> "ping"
+  Pong -> "pong"
+  Okay -> "ok"
+  Info json -> string/concat "info " (boxed json)
+  Connect json -> string/concat "connect " (boxed json)
+  Failure what -> string/concat "err " (boxed what)
+  Subscribe subject group sid -> string/concat-all ["sub ", boxed subject, " ", maybe group, " ", boxed sid]
+  Unsubscribe sid most -> string/concat-all ["unsub ", boxed sid, " ", count most]
+  Publish subject reply headers payload ->
+    string/concat-all ["pub ", boxed subject, " ", maybe reply, " ", maybe headers, " ", boxed payload]
+  Deliver subject sid reply headers payload ->
+    string/concat-all ["msg ", boxed subject, " ", boxed sid, " ", maybe reply, " ", maybe headers, " ", boxed payload]
+
+step: Step -> String
+step x = case x of
+  Got m p -> string/concat-all [string/from-i64 p, " ", shown m]
+  More n -> string/concat "more " (string/from-i64 n)
+  Refused e -> error-text e
+
+-- | The reader's answer to a text, with the usual limits.
+said: String -> String
+said x = step (read usual (part x))

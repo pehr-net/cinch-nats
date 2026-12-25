@@ -1,0 +1,96 @@
+-- | Ranges of a buffer and the searches the protocol's text needs. Every byte is read through
+-- `byte-at`, which tests its position, so no function here leaves the buffer, whatever range it is
+-- given. No buffer is made here: that is nats/copy's, which the readers do not import.
+--
+-- `byte-at` is cinch-dwarf's (dwarf/read.cinch).
+
+import data/bytes as bytes
+import data/core
+import data/machine (u8-to-i64, wrapping-add-i64, wrapping-mul-i64, wrapping-sub-i64)
+
+export Part (..), Number (..)
+export part-of, between, size-of, byte-at
+export line-end, blank-from, past-blanks, is-blank, word-key, number-of, holds-break
+
+-- | The bytes from `from` up to `to` of a buffer. A part copies nothing: it is good as long as its
+-- buffer is left unchanged.
+data Part = { buf: Bytes, from: I64, to: I64 }
+
+data Number
+  | Number I64
+  | NoNumber
+
+-- | A whole buffer.
+part-of: Bytes -> Part
+part-of b = Part { buf = b, from = 0, to = bytes/len-i64 b }
+
+-- | The bytes from `p` up to `q` of the buffer `s` is in.
+between: Part -> I64 -> I64 -> Part
+between s p q = Part { buf = s.buf, from = p, to = q }
+
+size-of: Part -> I64
+size-of s = wrapping-sub-i64 s.to s.from
+
+-- | The byte at `i`, or -1 outside `b`.
+#[inline(always)]
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < bytes/len-i64 b then u8-to-i64 (bytes/get-u8-at b i) else -1
+
+-- Searches --------------------------------------------------------------------------------
+
+-- | The first carriage return or newline from `p`, or `n`.
+#[decreases(n - p)]
+line-end: Bytes -> I64 -> I64 -> I64
+line-end b n p =
+  if p < n then (if is-break (byte-at b p) then p else line-end b n (wrapping-add-i64 p 1)) else n
+
+-- | The first space or tab from `p`, or `n`.
+#[decreases(n - p)]
+blank-from: Bytes -> I64 -> I64 -> I64
+blank-from b n p =
+  if p < n then (if is-blank (byte-at b p) then p else blank-from b n (wrapping-add-i64 p 1)) else n
+
+-- | The first byte from `p` that is neither space nor tab, or `n`.
+#[decreases(n - p)]
+past-blanks: Bytes -> I64 -> I64 -> I64
+past-blanks b n p =
+  if p < n then (if is-blank (byte-at b p) then past-blanks b n (wrapping-add-i64 p 1) else p) else n
+
+is-blank: I64 -> Bool
+is-blank c = c == 32 || c == 9
+
+is-break: I64 -> Bool
+is-break c = c == 13 || c == 10
+
+-- | Whether a part holds a space, tab, carriage return or newline.
+holds-break: Part -> Bool
+holds-break s = line-end s.buf s.to s.from < s.to || blank-from s.buf s.to s.from < s.to
+
+-- Words -------------------------------------------------------------------------------------
+
+-- | A word of up to 7 bytes as one number: its letters in lower case, the first the most
+-- significant. 0 for no word or a longer one.
+word-key: Part -> I64
+word-key s = if s.from < s.to && size-of s <= 7 then key-from s.buf s.to s.from 0 else 0
+
+#[decreases(n - p)]
+key-from: Bytes -> I64 -> I64 -> I64 -> I64
+key-from b n p key =
+  if p < n then key-from b n (wrapping-add-i64 p 1) (wrapping-add-i64 (wrapping-mul-i64 key 256) (lower (byte-at b p)))
+    else key
+
+lower: I64 -> I64
+lower c = if c >= 65 && c <= 90 then wrapping-add-i64 c 32 else c
+
+-- | One to nine decimal digits and nothing else, as nats-server reads a size.
+number-of: Part -> Number
+number-of s = if s.from < s.to && size-of s <= 9 then digits s.buf s.to s.from 0 else NoNumber
+
+#[decreases(n - p)]
+digits: Bytes -> I64 -> I64 -> I64 -> Number
+digits b n p v =
+  if p < n then
+      let c = byte-at b p in
+      if c >= 48 && c <= 57 then digits b n (wrapping-add-i64 p 1) (wrapping-add-i64 (wrapping-mul-i64 v 10) (wrapping-sub-i64 c 48))
+        else NoNumber
+    else Number v

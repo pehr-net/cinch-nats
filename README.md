@@ -1,0 +1,123 @@
+# cinch-nats
+
+The messages of the NATS client protocol in Cinch: read from the bytes received so far, and written.
+There is no networking. It ports that part of the Rust client `async-nats` 0.53.0 (nats-io/nats.rs at
+808c14902, Apache-2.0) and adds reading what a client sends, which that crate does not do. It is one
+of the Cinch Ports.
+
+**An independent port, owned by Pehr Anderson, in deference to the upstream authors.** It is not
+affiliated with or endorsed by the NATS authors, Synadia, the Cloud Native Computing Foundation or
+the Cinch project. Where this library misreads a message, the bug is ours.
+
+## Status
+
+As of 2026-12-25 **nothing here has been compiled, tested or proved.** The reader, the header reader, the
+writer, their tests, the claims with the false programs that must be refused, and the functions for Rust
+and Python are written. The comparison with other implementations is not written. Until a build has
+passed, read every claim below as what is meant to be shown, and do not depend on this library.
+
+## Scope
+
+| Part | What | State |
+| --- | --- | --- |
+| `INFO`, `MSG`, `HMSG`, `+OK`, `-ERR` | What a server sends: read and written | Written, never compiled |
+| `CONNECT`, `PUB`, `HPUB`, `SUB`, `UNSUB` | What a client sends: read and written | Written, never compiled |
+| `PING`, `PONG` | Sent by both | Written, never compiled |
+| Header blocks | The version line with its status, and each name and value; a block made from names and values | Written, never compiled |
+| The JSON in `INFO` and `CONNECT` | Its bytes, unread | Later, perhaps by the standard library's JSON |
+| Whether a subject is a good one, and which a wildcard matches | Nothing: a subject is any word without a blank | Later |
+| Networking, TLS, authentication, reconnecting, JetStream | Nothing | Left out |
+| The protocols between servers (routes, gateways, leaf nodes), MQTT, WebSocket framing | Nothing | Left out |
+
+`nats/read` and `nats/write` are what a program imports, with `nats/message` for the messages, `nats/header`
+for header blocks and `nats/copy` to keep a field after its buffer is gone.
+
+## Reading
+
+A caller appends what arrives to a buffer and calls `read` with its limits. The answer is a message and
+the position after it, `More` while the message is not whole, or `Refused` with the reason. The reader
+keeps nothing between calls, so a message may be cut at any byte.
+
+- **Nothing is copied.** A message's fields are ranges of the caller's buffer, good until it changes.
+- **A stated length takes no memory.** `MSG a 1 900000000` gives `More` or `PayloadTooLarge` and nothing is
+  set aside for it. `More` says how many bytes are missing: let the buffer grow as they arrive.
+- **The caller sets three limits**: a control line, the longer line of `INFO` and `CONNECT`, and a payload
+  with its headers. `usual` has nats-server's defaults for the first and last, 4096 bytes and 1 MiB.
+- **An unfinished message is read again from its start** at each call. With a payload that arrives in many
+  pieces, wait for the bytes `More` asks for before asking again.
+
+After a refusal the stream cannot be trusted: nothing says where the next message starts.
+
+## Where it differs from others
+
+Implementations read bad input differently. Two that disagree on where a message ends can be made to
+read different messages from the same bytes, so where they differ this library refuses.
+
+| Input | Here | async-nats 0.53.0 | nats-server 2.15.4 |
+| --- | --- | --- | --- |
+| A line ending in a newline alone | Refused | Read on to the next full line end, and what is between is dropped or misread | Accepted |
+| `PINGS`, `+OKAY`, `PING 1` | Refused | Read as `PING`, `+OK`, `PING` | Read as `PING`, `+OK`, `PING` |
+| `ping` | Read | Refused | Read |
+| A payload not followed by a line end | Refused | The two bytes are dropped unseen | Refused |
+| A size of ten digits or more, or `+5` | Refused | Read | Refused |
+| `UNSUB 1 1000000000` | Refused | (not read) | Read as a count that is not positive, which unsubscribes at once |
+| `INFO{}` without a space | Refused | Refused | Accepted |
+| A subscription id that is not a number, `MSG a b 1` | Read | Refused | (not read) |
+| A header value over two lines | Refused | The lines are joined | (not read) |
+| A header block without the empty line at its end | Refused | Read | (not read) |
+
+These are from reading the sources at the pins, not from running them.
+
+The writer refuses a field that would change the message: a subject with a space or a line end in it, for
+one. async-nats's writer relies on its callers for that.
+
+## Claims
+
+Stated in port.json and **not checked yet**: every byte read is in bounds, nothing faults, every loop
+ends, and no function has an effect or calls C, on any input and any limits. Each has false programs
+under `proofs/false` that the prover must refuse.
+
+**That a stated length takes no memory is not proved.** Cinch's types do not say what a function allocates.
+It can be read from the source: `nats/read` and `nats/header` import nothing that makes a buffer. That an
+answer is right is tested, not proved.
+
+## Conformance
+
+Not written yet. The protocol has no official test suite that we know of. No one implementation can judge
+all of it, because each reads one direction only:
+
+- **nats-server 2.15.4** (Go) for what a client sends.
+- **nats.c 3.15.0** (C) for what a server sends.
+- **async-nats 0.53.0** for what a server sends and for what the writer writes. This port follows it, so
+  agreement there shows that the port is faithful, not that it is right.
+
+The first two share no source with async-nats. They are not independent of each other: the C parser has the
+Go parser's states under the same names. All three come from the NATS project, so a mistake common to the
+project would not show.
+
+## Working here
+
+Cinch, and anything third-party, runs only on a machine set aside for it, through cinch-ports'
+driver and a runner ([cinch-ports](https://github.com/pehr-net/cinch-ports), "Runners"):
+
+```bash
+python3 ../cinch-ports/run.py --list
+```
+
+`stage3` runs the tests, `prove` checks the claims, and `exports` calls the library from Rust and Python as an
+installed crate and wheel would.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `nats/` | The library |
+| `main.cinch`, `tests/` | The tests: the published examples whole and cut at every byte, each refusal, and what is written read back |
+| `cinch-nats.cinch`, `conformance/routes/`, `package.toml`, `docs/package-readme.md` | The library as a Python wheel and a Rust crate, the calls that test both, and their page |
+| `proofs/` | The checks behind port.json's claims, and false versions of each, which must be refused |
+| `port.json`, `steps/`, `upstream.json`, `upstream-ledger.json` | What ships and runs, and what the port follows |
+| `scratch/` | This checkout's leavings, never committed |
+
+## Licence
+
+Apache-2.0 ([LICENSE](LICENSE)). [NOTICE](NOTICE) says what is whose.

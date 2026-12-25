@@ -1,0 +1,111 @@
+-- | Messages read whole, one after another, and cut at every byte. The examples are the published
+-- protocol's (upstream.json, nats.docs) and async-nats's.
+--
+-- Upstream (upstream.json): nats.rs async-nats/v0.53.0 at 808c14902, async-nats/src/connection.rs (`read_op`).
+
+import data/core (Cons, List, Nil, None, Option, Some)
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
+import data/string (String)
+import data/string as string
+import nats/message (usual)
+import nats/part (Part, between, part-of)
+import nats/read (Got, More, Refused, read)
+import tests/check (Outcome, expect-text, expect-true, outcome)
+import tests/say (part, said, shown, step)
+
+export read-tests
+
+gives: String -> String -> Option String
+gives x want = expect-text x (said x) want
+
+-- | The messages in a stream, one after another, and how it ends.
+stream: Part -> Nat -> String
+stream s k =
+  if k == 0 then "too many"
+    else case read usual s of
+      Got m p -> string/concat-all [shown m, "; ", stream (between s p s.to) (k - 1)]
+      More n -> string/concat "more " (string/from-i64 n)
+      Refused e -> step (Refused e)
+
+-- | Whether every proper prefix of a message asks for more, and for no more than is missing.
+cuts: String -> Option String
+cuts x =
+  let s = part x in
+  expect-true (string/concat "a cut of " x) (all-more s s.to 0)
+
+#[decreases(n - p)]
+all-more: Part -> I64 -> I64 -> Bool
+all-more s n p =
+  if p < n then case read usual (between s 0 p) of
+      More k -> if k >= 1 && k <= wrapping-sub-i64 n p then all-more s n (wrapping-add-i64 p 1) else False
+      Got _ _ -> False
+      Refused _ -> False
+    else True
+
+read-tests: Unit -> List Outcome
+read-tests _ = [
+  outcome "messages without arguments" [
+    gives "PING\r\n" "6 ping",
+    gives "PONG\r\n" "6 pong",
+    gives "+OK\r\n" "5 ok",
+    gives "ping\r\n" "6 ping",
+    gives "PiNg \t\r\n" "8 ping"
+  ],
+  outcome "messages of text" [
+    gives "INFO {}\r\n" "9 info [{}]",
+    gives "INFO \t { \"version\": \"1.0.0\" }\r\n" "31 info [{ \"version\": \"1.0.0\" }]",
+    gives "CONNECT {\"verbose\":false}\r\n" "27 connect [{\"verbose\":false}]",
+    gives "-ERR 'Stale Connection'\r\n" "25 err ['Stale Connection']"
+  ],
+  outcome "subscriptions" [
+    gives "SUB FOO 1\r\n" "11 sub [FOO] - [1]",
+    gives "SUB BAR G1 44\r\n" "15 sub [BAR] [G1] [44]",
+    gives "sub\tfoo.>  \t 90 \r\n" "18 sub [foo.>] - [90]",
+    gives "UNSUB 1\r\n" "9 unsub [1] -",
+    gives "UNSUB 1 5\r\n" "11 unsub [1] 5",
+    gives "UNSUB 1 999999999\r\n" "19 unsub [1] 999999999"
+  ],
+  outcome "messages published" [
+    gives "PUB FOO 11\r\nHello NATS!\r\n" "25 pub [FOO] - - [Hello NATS!]",
+    gives "PUB FRONT.DOOR JOKE.22 11\r\nKnock Knock\r\n" "40 pub [FRONT.DOOR] [JOKE.22] - [Knock Knock]",
+    gives "PUB NOTIFY 0\r\n\r\n" "16 pub [NOTIFY] - - []",
+    gives "HPUB FOO 22 33\r\nNATS/1.0\r\nBar: Baz\r\n\r\nHello NATS!\r\n"
+      "51 pub [FOO] - [NATS/1.0\r\nBar: Baz\r\n\r\n] [Hello NATS!]",
+    gives "HPUB NOTIFY 22 22\r\nNATS/1.0\r\nBar: Baz\r\n\r\n\r\n" "43 pub [NOTIFY] - [NATS/1.0\r\nBar: Baz\r\n\r\n] []"
+  ],
+  outcome "messages delivered" [
+    gives "MSG FOO.BAR 9 11\r\nHello World\r\n" "31 msg [FOO.BAR] [9] - - [Hello World]",
+    gives "MSG FOO.BAR 9 GREETING.34 11\r\nHello World\r\n" "43 msg [FOO.BAR] [9] [GREETING.34] - [Hello World]",
+    gives "HMSG FOO.BAR 10 INBOX.35 23 34\r\nNATS/1.0\r\nHeader: X\r\n\r\nHello World\r\n"
+      "68 msg [FOO.BAR] [10] [INBOX.35] [NATS/1.0\r\nHeader: X\r\n\r\n] [Hello World]",
+    gives "HMSG FOO.BAR 10 INBOX.35 28 28\r\nNATS/1.0 404 No Messages\r\n\r\n\r\n"
+      "62 msg [FOO.BAR] [10] [INBOX.35] [NATS/1.0 404 No Messages\r\n\r\n] []"
+  ],
+  outcome "a payload that looks like the protocol" [
+    gives "MSG a 1 6\r\nPING\r\n\r\n" "19 msg [a] [1] - - [PING\r\n]"
+  ],
+  outcome "one after another" [
+    expect-text "a stream" (stream (part "INFO {}\r\nPING\r\nMSG a 1 2\r\nhi\r\n+OK\r\nPIN") 10)
+      "info [{}]; ping; msg [a] [1] - - [hi]; ok; more 2",
+    expect-text "nothing" (said "") "more 2"
+  ],
+  outcome "cut at every byte" [
+    cuts "PING\r\n",
+    cuts "+OK\r\n",
+    cuts "INFO {\"port\":4222}\r\n",
+    cuts "CONNECT {}\r\n",
+    cuts "-ERR 'Stale Connection'\r\n",
+    cuts "SUB BAR G1 44\r\n",
+    cuts "UNSUB 1 5\r\n",
+    cuts "PUB NOTIFY 0\r\n\r\n",
+    cuts "PUB FRONT.DOOR JOKE.22 11\r\nKnock Knock\r\n",
+    cuts "HPUB FOO 22 33\r\nNATS/1.0\r\nBar: Baz\r\n\r\nHello NATS!\r\n",
+    cuts "HMSG FOO.BAR 10 INBOX.35 23 34\r\nNATS/1.0\r\nHeader: X\r\n\r\nHello World\r\n"
+  ],
+  outcome "what is missing" [
+    expect-text "a payload not begun" (said "MSG a 1 5\r\n") "more 7",
+    expect-text "part of a payload" (said "MSG a 1 5\r\nhel") "more 4",
+    expect-text "a payload without its end" (said "MSG a 1 5\r\nhello") "more 2",
+    expect-text "half of its end" (said "MSG a 1 5\r\nhello\r") "more 1"
+  ]
+]

@@ -1,0 +1,8 @@
+-- | False purity: a line-end that reads the clock, its type unchanged.
+-- The effects keys are read from clock-read/part.cinch.
+import data/bytes as bytes
+import data/core
+import proofs/false/effects-ambient/clock-read/part as changed
+
+main: [IO] Int
+main = if eq-i64 (changed/line-end (bytes/new 4) 4 0) 4 then 0 else 1

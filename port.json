@@ -6,7 +6,14 @@
   "main.cinch",
   "steps",
   "nats",
-  "tests"
+  "tests",
+  "proofs",
+  "cinch-nats.cinch",
+  "conformance/routes",
+  "package.toml",
+  "LICENSE",
+  "NOTICE",
+  "docs/package-readme.md"
  ],
  "sources": {
   "cinch-ports": {
@@ -18,6 +25,249 @@
    "ship": [
     "project"
    ]
+  }
+ },
+ "exports": {
+  "module": "cinch-nats.cinch",
+  "cases": "conformance/routes"
+ },
+ "proofs": {
+  "effects/pure-core": {
+   "claim": "no export of nats/error, part, copy, message, read, header or write has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/capability-only": {
+   "claim": "no export of nats/error, part, copy, message, read, header or write does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "false": "proofs/false/effects-ambient"
+  },
+  "effects/foreign-listed": {
+   "claim": "nats/error, part, copy, message, read, header and write reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/effects-foreign"
+  },
+  "effects/bounded-writes": {
+   "excluded": "not stated: read from the source, the only writes are nats/copy's, into a buffer it has just made, but an interface does not say which Bytes a function writes into"
+  },
+  "effects/stable-input": {
+   "excluded": "not stated: a message's fields are ranges of the caller's buffer, so a caller must leave those bytes unchanged as long as it holds the message"
+  },
+  "parser/bounds": {
+   "claim": "every byte read and copied in nats/error, part, copy, message, read, header and write is in bounds, on any bytes and any positions whatever, a Part made by the caller included: each goes through part's byte-at or copy's put, whose tests discharge the data/bytes preconditions",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "false": "proofs/false/parser-bounds"
+  },
+  "parser/no-fault": {
+   "claim": "no trap is reachable from any input in nats/error, part, copy, message, read, header and write: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every sum and product of positions is a total wrapping form; running out of memory or stack is outside the claim",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "false": "proofs/false/parser-no-fault"
+  },
+  "parser/terminates": {
+   "claim": "every loop and recursion in nats/error, part, copy, message, read, header and write ends on every input, by a measure the checker proves: bytes left in the range, arguments that may still follow, or the rest of a list",
+   "check": "proofs/check/library.cinch",
+   "proved": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "false": "proofs/false/parser-terminates"
+  },
+  "parser/verify-implies-safe-read": {
+   "excluded": "reading is one pass that checks as it goes: no validator's verdict is relied on by a later reader"
+  },
+  "parser/validator-matches-spec": {
+   "excluded": "tested, not proved: the protocol's published examples, a case for each refusal, and every example cut at every byte"
+  },
+  "parser/round-trip": {
+   "excluded": "tested, not proved: each message the writer's tests write is read back and compared"
+  },
+  "parser/non-malleable": {
+   "excluded": "not so: names are read in either case, blanks may be repeated, and a number may have leading zeros"
+  },
+  "parser/single-fetch": {
+   "excluded": "not so: a line's bytes are read to find its end and again for its words, and Cinch's types do not stop another holder of the buffer changing it between"
+  },
+  "parser/bounded-resources": {
+   "excluded": "not proved: Cinch's types do not say what a function allocates. Read from the source, nats/read and nats/header import no function that makes a buffer (nats/copy has the only ones), keep at most six arguments, and look at no more of a line than its limit, so a length that a message only states sets no memory. The arguments of each call are small records on the heap"
+  }
+ },
+ "environment": {
+  "trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault",
+     "parser/terminates"
+    ]
+   },
+   "bit-vector-checker": {
+    "not_relied_on": "no claim here cites a bit-vector law"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no prim body of its own"
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a call keeps a message's fields, each a range of the buffer; the writer makes one buffer of the message's size"
+   },
+   "stack": {
+    "assumed": "the stack holds what the standard library uses to walk a list of at most six arguments, and one call per header given to header-block: running out is outside the claim",
+    "relied_on_by": [
+     "parser/no-fault"
+    ],
+    "tested": "nothing",
+    "note": "no test gives header-block many headers"
+   },
+   "platform": {
+    "assumed": "64-bit Linux",
+    "relied_on_by": "every claim",
+    "tested": "the test suite, on the test machines only"
+   }
+  },
+  "isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the standard library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "open": "read from the source, the library writes only into buffers it has just made, and no type can say so",
+    "not_shown": "that a call leaves the caller's buffer as it was"
+   },
+   "input-changed-by-task": {
+    "open": "no claim here covers it; not tried with this port",
+    "not_shown": "that a message's fields still say what was checked, once the buffer has changed; every read is still tested against the length"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a caller lending memory must keep it unchanged during the call",
+    "not_shown": "that a message's fields still say what was checked, once the buffer has changed; every read is still tested against the length"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend shared memory, and must keep it unchanged during the call",
+    "not_shown": "that a message's fields still say what was checked, once the buffer has changed; every read is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program",
+    "not_shown": "how much memory a call needs"
+   }
   }
  },
  "steps": {
@@ -42,7 +292,7 @@
    "script": "steps/cinch.sh"
   },
   "fetch": {
-   "help": "the upstreams conformance judges by, at their pins; runs none of them",
+   "help": "the implementation the port follows, the two it is judged by and the protocol's pages, at their pins; runs none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
   }

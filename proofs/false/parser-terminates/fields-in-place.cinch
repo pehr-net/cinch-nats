@@ -1,0 +1,16 @@
+-- | False terminates: nats/write's walk over a header block without its test that the next field lies
+-- further on, which is all that keeps it from reading one field for ever.
+
+import data/core
+import data/string as string
+import nats/header (Field, next)
+import nats/part (Part, part-of)
+
+#[decreases(n - p)]
+fields: Part -> I64 -> I64 -> I64
+fields h n p = case next h p of
+  Field _ _ q -> if p < n then fields h n q else 1
+  _ -> 0
+
+main: [IO] Int
+main = if eq-i64 (fields (part-of (string/to-bytes "\r\n")) 2 0) 0 then 0 else 1

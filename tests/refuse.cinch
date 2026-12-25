@@ -1,0 +1,98 @@
+-- | A case for each way the reader refuses a message, and each limit from both sides.
+
+import data/core (List, Option)
+import data/string (String)
+import nats/message (Limits)
+import nats/part (Part)
+import nats/read (read)
+import tests/check (Outcome, expect-text, outcome)
+import tests/say (part, said, step)
+
+export refuse-tests
+
+gives: String -> String -> Option String
+gives x want = expect-text x (said x) want
+
+-- | Lines of 9 bytes, JSON lines of 12 and payloads of 3.
+small: Limits
+small = Limits { line = 9, json-line = 12, payload = 3 }
+
+limited: String -> String -> Option String
+limited x want = expect-text x (step (read small (part x))) want
+
+refuse-tests: Unit -> List Outcome
+refuse-tests _ = [
+  outcome "a line's end" [
+    gives "PING\n" "BareNewline",
+    gives "PING\nPING\r\n" "BareNewline",
+    gives "PI\rNG\r\n" "StrayReturn",
+    gives "PING\r\r\n" "StrayReturn",
+    gives "\r\n" "UnknownOperation",
+    gives "\n" "BareNewline"
+  ],
+  outcome "an operation" [
+    gives "ONE\r\n" "UnknownOperation",
+    gives " PING\r\n" "UnknownOperation",
+    gives "PINGS\r\n" "UnknownOperation",
+    gives "+OKAY\r\n" "UnknownOperation",
+    gives "INFO{}\r\n" "UnknownOperation",
+    gives "CONNECTED {}\r\n" "UnknownOperation"
+  ],
+  outcome "how many arguments" [
+    gives "PING 1\r\n" "TooManyArguments",
+    gives "INFO\r\n" "MissingArguments",
+    gives "CONNECT \r\n" "MissingArguments",
+    gives "-ERR\r\n" "MissingArguments",
+    gives "SUB foo\r\n" "MissingArguments",
+    gives "SUB a b c d\r\n" "TooManyArguments",
+    gives "UNSUB\r\n" "MissingArguments",
+    gives "UNSUB 1 2 3\r\n" "TooManyArguments",
+    gives "PUB foo\r\n" "MissingArguments",
+    gives "PUB a b 1 1\r\n" "TooManyArguments",
+    gives "HPUB a 1\r\n" "MissingArguments",
+    gives "HPUB a b 1 1 1\r\n" "TooManyArguments",
+    gives "MSG a 1\r\n" "MissingArguments",
+    gives "MSG a 1 b 1 1\r\n" "TooManyArguments",
+    gives "HMSG a 1 1\r\n" "MissingArguments",
+    gives "HMSG a 1 b 1 1 1\r\n" "TooManyArguments",
+    gives "HMSG a 1 b 1 1 1 1 1 1 1 1 1\r\n" "TooManyArguments"
+  ],
+  outcome "a number" [
+    gives "PUB a x\r\n" "BadNumber",
+    gives "PUB a -1\r\n" "BadNumber",
+    gives "PUB a +1\r\n" "BadNumber",
+    gives "PUB a 1x\r\n" "BadNumber",
+    gives "PUB a 0000000001\r\n" "BadNumber",
+    gives "MSG a 1 99999999999999999999\r\n" "BadNumber",
+    gives "HMSG a 1 x 1\r\n" "BadNumber",
+    gives "HMSG a 1 1 x\r\n" "BadNumber",
+    gives "UNSUB 1 x\r\n" "BadNumber",
+    gives "UNSUB 1 1000000000\r\n" "BadNumber"
+  ],
+  outcome "a payload" [
+    gives "PUB a 1048577\r\n" "PayloadTooLarge",
+    gives "PUB a 1048576\r\n" "more 1048578",
+    gives "MSG a 1 999999999\r\n" "PayloadTooLarge",
+    gives "HPUB a 2 1\r\n" "HeadersPastEnd",
+    gives "HMSG a 1 999999999 1\r\n" "HeadersPastEnd",
+    gives "PUB a 2\r\nabc" "MissingPayloadEnd",
+    gives "PUB a 2\r\nab\n" "MissingPayloadEnd",
+    gives "PUB a 2\r\nab\rx" "MissingPayloadEnd"
+  ],
+  outcome "limits" [
+    limited "SUB aaa 1\r\n" "11 sub [aaa] - [1]",
+    limited "SUB aaaa 1\r\n" "LineTooLong",
+    limited "SUB aaaa 1" "LineTooLong",
+    limited "SUB aaaa " "more 2",
+    limited "INFO 1234567\r\n" "14 info [1234567]",
+    limited "INFO 12345678\r\n" "LineTooLong",
+    limited "PUB a 3\r\nabc\r\n" "14 pub [a] - - [abc]",
+    limited "PUB a 4\r\n" "PayloadTooLarge",
+    expect-text "no room at all" (step (read (Limits { line = -1, json-line = 0, payload = -1 }) (part "PING\r\n"))) "LineTooLong"
+  ],
+  outcome "a range that is not in the buffer" [
+    expect-text "past the end" (step (read small (Part { buf = (part "PING\r\n").buf, from = 4, to = 100 }))) "UnknownOperation",
+    expect-text "before the start" (step (read small (Part { buf = (part "PING\r\n").buf, from = -3, to = 6 }))) "UnknownOperation",
+    expect-text "backwards" (step (read small (Part { buf = (part "PING\r\n").buf, from = 6, to = 0 }))) "more 2"
+  ]
+]

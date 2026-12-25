@@ -1,0 +1,15 @@
+cinch-nats
+Copyright 2026 Pehr Anderson
+
+This library is a port of part of async-nats 0.53.0 (https://github.com/nats-io/nats.rs, commit
+808c14902): the reading and writing of protocol messages and of header blocks. Copyright The NATS
+Authors. async-nats is offered under the Apache License, Version 2.0, and is used here under it. The
+port is changed from the original: nats/read.cinch, nats/header.cinch and nats/write.cinch say how.
+
+Reading what a client sends (PUB, HPUB, SUB, UNSUB, CONNECT) is not in async-nats. It follows the
+published protocol (https://github.com/nats-io/nats.docs, commit f115becf6, Apache License 2.0), and
+takes from nats-server (https://github.com/nats-io/nats-server, commit 0045630c9, Apache License 2.0)
+the rule that a size has at most nine digits, and the default limits. Example messages in tests/ are
+from the published protocol and from async-nats's tests.
+
+nats/part.cinch, nats/copy.cinch and tests/check.cinch take their shape from cinch-dwarf, by the same author.

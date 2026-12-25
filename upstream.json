@@ -11,7 +11,27 @@
     "reference"
    ],
    "stable": "^async-nats/v(\\d+)\\.(\\d+)\\.(\\d+)$",
-   "modules": {}
+   "modules": {
+    "nats/message.cinch": [
+     "async-nats/src/lib.rs"
+    ],
+    "nats/read.cinch": [
+     "async-nats/src/connection.rs"
+    ],
+    "nats/header.cinch": [
+     "async-nats/src/connection.rs",
+     "async-nats/src/header.rs",
+     "async-nats/src/status.rs"
+    ],
+    "nats/write.cinch": [
+     "async-nats/src/connection.rs",
+     "async-nats/src/header.rs"
+    ],
+    "tests/read.cinch": [
+     "async-nats/src/connection.rs"
+    ]
+   },
+   "note": "taken under Apache-2.0. nats/part.cinch and nats/copy.cinch are not mapped: they are cinch-dwarf's shape and this library's own"
   },
   "nats-server": {
    "repo": "https://github.com/nats-io/nats-server.git",
@@ -22,7 +42,8 @@
    "roles": [
     "reference"
    ],
-   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$"
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "judges what a client sends. Its parser is Go, by the same project, and shares no source with async-nats"
   },
   "nats.c": {
    "repo": "https://github.com/nats-io/nats.c.git",
@@ -33,7 +54,8 @@
    "roles": [
     "reference"
    ],
-   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$"
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "judges what a server sends, which nats-server's parser refuses. Its parser is C, has the same states by the same names as the Go one and is probably modelled on it, so the two are not independent of each other; both are of async-nats"
   },
   "nats.docs": {
    "repo": "https://github.com/nats-io/nats.docs.git",
@@ -44,7 +66,8 @@
    "roles": [
     "format-spec"
    ],
-   "branch": "master"
+   "branch": "master",
+   "note": "the published protocol, reference/nats-protocol/nats-protocol/README.md. Its README of 2026 says nats.docs.v2 supersedes it"
   }
  }
 }

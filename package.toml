@@ -1,0 +1,40 @@
+# cinch-nats as a Cinch package: Cinch's own manifest (schema 2), which upstream's tools read for
+# the package's name, version and licence. The version is the repository's one number: a release
+# moves it here and nowhere else.
+#
+# `modules` names the library only; the tests and the conformance programs stay out of a
+# dependent's build.
+schema = 2
+name = "pehr-net/cinch-nats"
+version = "0.1.0"
+description = "The NATS client protocol's messages, read and written, in Cinch"
+license = "Apache-2.0"
+license-file = "LICENSE"
+modules = [
+  { path = "nats/error.cinch" },
+  { path = "nats/part.cinch" },
+  { path = "nats/copy.cinch" },
+  { path = "nats/message.cinch" },
+  { path = "nats/read.cinch" },
+  { path = "nats/header.cinch" },
+  { path = "nats/write.cinch" },
+]
+
+# What cinch-bindings' driver writes into a PyPI project and a crate ("Publishing to PyPI and
+# crates.io" in its project/README.md). Cinch's tools ignore this table. The names there are the
+# exports module's, cinch-nats.
+[publish]
+readme = "docs/package-readme.md"
+notices = ["NOTICE"]
+authors = ["Pehr Anderson"]
+repository = "https://github.com/pehr-net/cinch-nats"
+keywords = ["nats", "messaging", "protocol", "cinch"]
+categories = ["parser-implementations", "encoding"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Libraries",
+]
+requires-python = ">=3.9"

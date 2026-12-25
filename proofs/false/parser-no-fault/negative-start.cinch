@@ -1,0 +1,12 @@
+-- | False no-fault: nats/copy's `put` without its test that the part starts in the buffer, so a
+-- negative position reaches `nat/from-i64`.
+
+import data/bytes as bytes
+import data/core
+import data/nat as nat
+
+start-of: I64 -> Nat
+start-of lo = nat/from-i64 lo
+
+main: [IO] Int
+main = if start-of 4 == 4 then 0 else 1

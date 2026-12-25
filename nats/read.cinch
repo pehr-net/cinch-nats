@@ -1,0 +1,185 @@
+-- | Reading one message from the bytes received so far.
+--
+-- `read` keeps nothing between calls. A caller appends what arrives to its buffer and asks again; the
+-- answer is a message and the position after it, `More` while the message is not whole, or
+-- `Refused`. A message may be cut at any byte: a prefix of a good message always gives `More`.
+--
+-- Nothing is copied, and no memory is taken for a length that a message only states. `More n` says
+-- how many bytes are missing at least. `n` comes from the other side, so a caller should let its
+-- buffer grow as bytes arrive, not reserve `n`.
+--
+-- A line ends in a carriage return and a newline, and holds neither anywhere else. Implementations
+-- differ on a lone one of either, and two readers that disagree on where a message ends can be made
+-- to read different messages, so both are refused.
+--
+-- Upstream (upstream.json): nats.rs async-nats/v0.53.0 at 808c14902, async-nats/src/connection.rs
+-- (`try_read_op`), for what a server sends. async-nats does not read what a client sends; that part
+-- follows the published protocol.
+
+import data/core (Cons, List, Nil, None, Option, Some)
+import data/list as list
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
+import nats/error (BadNumber, BareNewline, Error, HeadersPastEnd, LineTooLong, MissingArguments, MissingPayloadEnd, PayloadTooLarge, StrayReturn, TooManyArguments, UnknownOperation)
+import nats/message (Connect, Deliver, Failure, Info, Limits, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe)
+import nats/part (NoNumber, Number, Part, between, blank-from, byte-at, line-end, number-of, past-blanks, word-key)
+
+export Step (..), read
+
+data Step
+  -- A message, and the position after it.
+  | Got Message I64
+  -- The message is not whole: at least this many bytes are missing.
+  | More I64
+  | Refused Error
+
+-- | The message at the start of `s`.
+read: Limits -> Part -> Step
+read limits s =
+  let start = s.from in
+  if start < s.to then
+      let most = allowed limits (byte-at s.buf start) in
+      let stop = least s.to (wrapping-add-i64 (wrapping-add-i64 start most) 1) in
+      let e = line-end s.buf stop start in
+      if e < stop then ended limits s start e
+        else if wrapping-sub-i64 stop start > most then Refused LineTooLong
+        else More 2
+    else More 2
+
+-- | How long the line may be, by its first byte: `c` and `i` begin `CONNECT` and `INFO`.
+allowed: Limits -> I64 -> I64
+allowed limits c =
+  clamp (if c == 67 || c == 99 || c == 73 || c == 105 then limits.json-line else limits.line)
+
+-- | A limit between 0 and 2^30, so that adding it to a position cannot wrap.
+clamp: I64 -> I64
+clamp x = if x < 0 then 0 else if x > 1073741824 then 1073741824 else x
+
+least: I64 -> I64 -> I64
+least a b = if a <= b then a else b
+
+-- | The line from `start`, whose first carriage return or newline is at `e`.
+ended: Limits -> Part -> I64 -> I64 -> Step
+ended limits s start e =
+  if byte-at s.buf e /= 13 then Refused BareNewline
+    else
+      let q = wrapping-add-i64 e 1 in
+      if q >= s.to then More 1
+        else if byte-at s.buf q /= 10 then Refused StrayReturn
+        else operation limits s (between s start e) (wrapping-add-i64 q 1)
+
+-- | The message that the control line `line` begins; `after` is the position after the line's end.
+-- Each name is `word-key`'s number for it.
+operation: Limits -> Part -> Part -> I64 -> Step
+operation limits s line after =
+  let w = blank-from line.buf line.to line.from in
+  let rest = between line (past-blanks line.buf line.to w) line.to in
+  case word-key (between line line.from w) of
+    1885957735 -> alone Ping rest after                                     -- ping
+    1886350951 -> alone Pong rest after                                     -- pong
+    2846571 -> alone Okay rest after                                        -- +ok
+    761623154 -> text Failure rest after                                    -- -err
+    1768842863 -> text Info rest after                                      -- info
+    27988542783578996 -> text Connect rest after                            -- connect
+    7566690 -> subscribe (arguments rest) after                             -- sub
+    504364234082 -> unsubscribe (arguments rest) after                      -- unsub
+    7370082 -> publish limits s (arguments rest) after                      -- pub
+    1752200546 -> publish-headers limits s (arguments rest) after           -- hpub
+    7172967 -> deliver limits s (arguments rest) after                      -- msg
+    1752003431 -> deliver-headers limits s (arguments rest) after           -- hmsg
+    _ -> Refused UnknownOperation
+
+alone: Message -> Part -> I64 -> Step
+alone m rest after = if rest.from < rest.to then Refused TooManyArguments else Got m after
+
+-- | A message whose one argument is the rest of the line, blanks inside it and after it kept.
+text: (Part -> Message) -> Part -> I64 -> Step
+text made rest after = if rest.from < rest.to then Got (made rest) after else Refused MissingArguments
+
+-- Arguments ------------------------------------------------------------------------------------
+
+-- | The words of `s`, at most six, which is one more than any message has.
+arguments: Part -> List Part
+arguments s = arguments-from s 6 []
+
+#[decreases(k)]
+arguments-from: Part -> Nat -> List Part -> List Part
+arguments-from s k acc =
+  if k == 0 then list/reverse acc
+    else if s.from < s.to then
+      let w = blank-from s.buf s.to s.from in
+      arguments-from (between s (past-blanks s.buf s.to w) s.to) (k - 1) (between s s.from w : acc)
+    else list/reverse acc
+
+subscribe: List Part -> I64 -> Step
+subscribe args after = case args of
+  [subject, sid] -> Got (Subscribe subject None sid) after
+  [subject, group, sid] -> Got (Subscribe subject (Some group) sid) after
+  _ -> miscounted args 2
+
+unsubscribe: List Part -> I64 -> Step
+unsubscribe args after = case args of
+  [sid] -> Got (Unsubscribe sid None) after
+  [sid, most] -> case number-of most of
+    NoNumber -> Refused BadNumber
+    Number n -> Got (Unsubscribe sid (Some n)) after
+  _ -> miscounted args 1
+
+publish: Limits -> Part -> List Part -> I64 -> Step
+publish limits s args after = case args of
+  [subject, size] -> with-payload limits s (Publish subject None None) size after
+  [subject, reply, size] -> with-payload limits s (Publish subject (Some reply) None) size after
+  _ -> miscounted args 2
+
+publish-headers: Limits -> Part -> List Part -> I64 -> Step
+publish-headers limits s args after = case args of
+  [subject, headers, size] -> with-headers limits s (\h -> Publish subject None (Some h)) headers size after
+  [subject, reply, headers, size] -> with-headers limits s (\h -> Publish subject (Some reply) (Some h)) headers size after
+  _ -> miscounted args 3
+
+deliver: Limits -> Part -> List Part -> I64 -> Step
+deliver limits s args after = case args of
+  [subject, sid, size] -> with-payload limits s (Deliver subject sid None None) size after
+  [subject, sid, reply, size] -> with-payload limits s (Deliver subject sid (Some reply) None) size after
+  _ -> miscounted args 3
+
+deliver-headers: Limits -> Part -> List Part -> I64 -> Step
+deliver-headers limits s args after = case args of
+  [subject, sid, headers, size] -> with-headers limits s (\h -> Deliver subject sid None (Some h)) headers size after
+  [subject, sid, reply, headers, size] -> with-headers limits s (\h -> Deliver subject sid (Some reply) (Some h)) headers size after
+  _ -> miscounted args 4
+
+-- | The refusal of a line with fewer than `fewest` arguments, or else too many.
+miscounted: List Part -> Int -> Step
+miscounted args fewest = if list/length args < fewest then Refused MissingArguments else Refused TooManyArguments
+
+-- Payloads ---------------------------------------------------------------------------------------
+
+with-payload: Limits -> Part -> (Part -> Message) -> Part -> I64 -> Step
+with-payload limits s made size after = case number-of size of
+  NoNumber -> Refused BadNumber
+  Number n -> if n > limits.payload then Refused PayloadTooLarge else whole s made after after n
+
+-- | `headers` and `size` are the header block's size and that of the block and the payload together.
+with-headers: Limits -> Part -> (Part -> Part -> Message) -> Part -> Part -> I64 -> Step
+with-headers limits s made headers size after = case number-of headers of
+  NoNumber -> Refused BadNumber
+  Number h -> case number-of size of
+    NoNumber -> Refused BadNumber
+    Number n ->
+      if h > n then Refused HeadersPastEnd
+        else if n > limits.payload then Refused PayloadTooLarge
+        else
+          let middle = wrapping-add-i64 after h in
+          whole s (made (between s after middle)) after middle n
+
+-- | The message, when the `n` bytes after its line and the line end behind them are there. The
+-- payload runs from `middle` to the last of the `n`. `n` has at most nine digits.
+whole: Part -> (Part -> Message) -> I64 -> I64 -> I64 -> Step
+whole s made after middle n =
+  let left = wrapping-sub-i64 s.to after in
+  let e = wrapping-add-i64 after n in
+  if left <= n then More (wrapping-add-i64 (wrapping-sub-i64 n left) 2)
+    else if byte-at s.buf e /= 13 then Refused MissingPayloadEnd
+    else if left == wrapping-add-i64 n 1 then More 1
+    else if byte-at s.buf (wrapping-add-i64 e 1) /= 10 then Refused MissingPayloadEnd
+    else Got (made (between s middle e)) (wrapping-add-i64 e 2)

@@ -1,0 +1,69 @@
+-- | cinch-nats called from Rust and Python (cinch-ports' docs/callable.md): thin wrappers over
+-- nats/read and nats/header, through cinch-bindings' rust and python routes. The bytes come in as
+-- a string the caller lends, a pointer and its length.
+--
+-- - `next-message`: how many bytes the message at the start of the data takes; 0 while it is not
+--   whole, which is when to read more and ask again; a refusal's code, negated. The three limits
+--   are the most a control line, the JSON line of `INFO` or `CONNECT`, and a payload may take.
+-- - `check-headers`: 0 when a header block reads to its end, else a refusal's code.
+--
+-- The codes: 1 a control line past its limit, 2 a newline with no carriage return before it, 3 a
+-- carriage return with no newline after it, 4 an operation that is not one of the protocol's, 5 too
+-- few arguments, 6 too many, 7 a size or count that is not one to nine digits, 8 a payload past its
+-- limit, 9 headers longer than the message they are in, 10 a payload not followed by a line end, 11
+-- a header block that does not begin with NATS/1.0, 12 a status that is not 100 to 999, 13 a header
+-- line with no name, 14 a header block without its empty line, 15 one with more behind it. The
+-- functions here give no other.
+
+import data/core
+import data/machine (wrapping-sub-i64)
+import nats/error (BadField, BadHeaderName, BadHeaderVersion, BadNumber, BadStatus, BareNewline, EmptyField, Error, HeadersEndEarly, HeadersPastEnd, HeadersUnended, LineTooLong, MissingArguments, MissingPayloadEnd, PayloadTooLarge, StrayReturn, TooManyArguments, UnknownOperation)
+import nats/header as header
+import nats/message (Limits)
+import nats/part (Part, part-of)
+import nats/read (Got, More, Refused, read)
+import route/lent (lent-bytes)
+
+code: Error -> I64
+code e = case e of
+  LineTooLong -> 1
+  BareNewline -> 2
+  StrayReturn -> 3
+  UnknownOperation -> 4
+  MissingArguments -> 5
+  TooManyArguments -> 6
+  BadNumber -> 7
+  PayloadTooLarge -> 8
+  HeadersPastEnd -> 9
+  MissingPayloadEnd -> 10
+  BadHeaderVersion -> 11
+  BadStatus -> 12
+  BadHeaderName -> 13
+  HeadersUnended -> 14
+  HeadersEndEarly -> 15
+  EmptyField -> 16
+  BadField -> 17
+
+next-message: RawPtr U8 -> I64 -> I64 -> I64 -> I64 -> I64
+next-message data len line json-line payload =
+  case read (Limits { line = line, json-line = json-line, payload = payload }) (part-of (lent-bytes data len)) of
+    Got _ after -> after
+    More _ -> 0
+    Refused e -> wrapping-sub-i64 0 (code e)
+
+check-headers: RawPtr U8 -> I64 -> I64
+check-headers data len =
+  let s = part-of (lent-bytes data len) in
+  case header/start s of
+    header/BadStart e -> code e
+    header/Started _ p -> fields s s.to p
+
+#[decreases(n - p)]
+fields: Part -> I64 -> I64 -> I64
+fields s n p = case header/next s p of
+  header/End -> 0
+  header/Refused e -> code e
+  header/Field _ _ q -> if p < n && p < q then fields s n q else 0
+
+foreign export ccall "nats_next_message" next-message: RawPtr U8 -> I64 -> I64 -> I64 -> I64 -> I64
+foreign export ccall "nats_check_headers" check-headers: RawPtr U8 -> I64 -> I64

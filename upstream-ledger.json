@@ -1,0 +1,10 @@
+{
+ "upstreams": {
+  "nats.rs": {
+   "since": "808c149028166135f2cdcf50151fbebacc61cac8",
+   "pin_checked": "808c149028166135f2cdcf50151fbebacc61cac8",
+   "commits": [],
+   "at_pin": []
+  }
+ }
+}

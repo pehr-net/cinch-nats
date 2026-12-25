@@ -1,0 +1,144 @@
+-- | A message as the bytes to send.
+--
+-- Each field is checked first, so that no field can end its line early and begin a message of its own.
+-- A subject, reply subject, queue group and subscription id must be there and hold no space, tab,
+-- carriage return or newline. JSON and an error's text must be there and hold no carriage return or
+-- newline. A header block must be one that nats/header reads to its end. async-nats leaves these to
+-- the code that calls its writer.
+--
+-- Upstream (upstream.json): nats.rs async-nats/v0.53.0 at 808c14902, async-nats/src/connection.rs
+-- (`enqueue_write_op`), async-nats/src/header.rs (`to_bytes`).
+
+import data/core (Cons, Err, List, Nil, None, Ok, Option, Result, Some)
+import data/list as list
+import data/machine (wrapping-add-i64)
+import data/string (String)
+import data/string as string
+import nats/copy (join)
+import nats/error (BadField, BadHeaderName, BadNumber, EmptyField, Error, HeadersUnended, PayloadTooLarge)
+import nats/header as header
+import nats/message (Connect, Deliver, Failure, Info, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe)
+import nats/part (Part, holds-break, line-end, part-of, size-of)
+
+export write, header-block
+
+-- | The most a size may be: what nats-server reads, nine digits.
+largest: I64
+largest = 999999999
+
+write: Message -> Result Error Bytes
+write m = case m of
+  Ping -> Ok (string/to-bytes "PING\r\n")
+  Pong -> Ok (string/to-bytes "PONG\r\n")
+  Okay -> Ok (string/to-bytes "+OK\r\n")
+  Info json -> line-of "INFO " json
+  Connect json -> line-of "CONNECT " json
+  Failure what -> line-of "-ERR " what
+  Subscribe subject group sid -> with-words (subject : optional group [sid]) (\ws -> join (words "SUB" ws [ending]))
+  Unsubscribe sid most -> case most of
+    None -> with-words [sid] (\ws -> join (words "UNSUB" ws [ending]))
+    Some n -> if n < 0 || n > largest then Err BadNumber
+      else with-words [sid] (\ws -> join (words "UNSUB" (list/append ws [number n]) [ending]))
+  Publish subject reply headers payload -> sized "PUB" "HPUB" (subject : optional reply []) headers payload
+  Deliver subject sid reply headers payload -> sized "MSG" "HMSG" (subject : sid : optional reply []) headers payload
+
+optional: Option Part -> List Part -> List Part
+optional x rest = case x of
+  None -> rest
+  Some w -> Cons w rest
+
+text: String -> Part
+text x = part-of (string/to-bytes x)
+
+number: I64 -> Part
+number n = text (string/from-i64 n)
+
+ending: Part
+ending = text "\r\n"
+
+-- | A name and its words, a space before each, then `rest`.
+words: String -> List Part -> List Part -> List Part
+words name ws rest = text name : spaced ws rest
+
+spaced: List Part -> List Part -> List Part
+spaced ws rest = case ws of
+  Nil -> rest
+  Cons w more -> text " " : w : spaced more rest
+
+line-of: String -> Part -> Result Error Bytes
+line-of name x =
+  if x.from >= x.to then Err EmptyField
+    else if line-end x.buf x.to x.from < x.to then Err BadField
+    else if leads-blank x then Err BadField
+    else Ok (join [text name, x, ending])
+
+-- | Whether a text begins with a blank, which a reader would drop.
+leads-blank: Part -> Bool
+leads-blank x = holds-break (Part { buf = x.buf, from = x.from, to = wrapping-add-i64 x.from 1 })
+
+-- | What `made` makes of the words, when each can be sent as one.
+with-words: List Part -> (List Part -> Bytes) -> Result Error Bytes
+with-words ws made = case refused ws of
+  Some e -> Err e
+  None -> Ok (made ws)
+
+refused: List Part -> Option Error
+refused ws = case ws of
+  Nil -> None
+  Cons w rest ->
+    if w.from >= w.to then Some EmptyField
+      else if holds-break w then Some BadField
+      else refused rest
+
+-- | A message with a payload: its name without and with headers, and the words before its sizes.
+sized: String -> String -> List Part -> Option Part -> Part -> Result Error Bytes
+sized plain headed ws headers payload =
+  let n = size-of payload in
+  if n < 0 || n > largest then Err PayloadTooLarge
+    else case headers of
+      None -> with-words ws (\xs -> join (words plain (list/append xs [number n]) [ending, payload, ending]))
+      Some h ->
+        let all = wrapping-add-i64 (size-of h) n in
+        if size-of h > largest || all > largest then Err PayloadTooLarge
+          else case checked h of
+            Some e -> Err e
+            None -> with-words ws (\xs ->
+              join (words headed (list/append xs [number (size-of h), number all]) [ending, h, payload, ending]))
+
+-- | Why a header block cannot be read to its end, if it cannot.
+checked: Part -> Option Error
+checked h = case header/start h of
+  header/BadStart e -> Some e
+  header/Started _ p -> fields h h.to p
+
+#[decreases(n - p)]
+fields: Part -> I64 -> I64 -> Option Error
+fields h n p = case header/next h p of
+  header/End -> None
+  header/Refused e -> Some e
+  header/Field _ _ q -> if p < n && p < q then fields h n q else Some HeadersUnended
+
+-- | The block of these names and values, or why one of them cannot be sent. A reader drops blanks
+-- around a value.
+header-block: List (Part, Part) -> Result Error Bytes
+header-block xs =
+  case unfit xs of
+    Some e -> Err e
+    None -> Ok (join (text "NATS/1.0\r\n" : field-parts xs))
+
+-- | Why a name or a value cannot be sent, if one cannot: a colon in a name, or a line's end in either,
+-- would be read as another field.
+unfit: List (Part, Part) -> Option Error
+unfit xs = case xs of
+  Nil -> None
+  Cons x rest -> case x of
+    (name, value) ->
+      if header/is-name name then
+          (if line-end value.buf value.to value.from < value.to then Some BadField else unfit rest)
+        else Some BadHeaderName
+
+field-parts: List (Part, Part) -> List Part
+field-parts xs = case xs of
+  Nil -> Cons ending Nil
+  Cons x rest -> case x of
+    (name, value) -> name : text ": " : value : ending : field-parts rest

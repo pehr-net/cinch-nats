@@ -1,0 +1,309 @@
+{
+ "_": "Route cases for cinch-nats.cinch (cinch-ports README, m11), run from Rust and Python by the kit's exports step. The messages accepted are the published protocol's examples or as short; the refusals are written by hand, one fault each.",
+ "cases": [
+  {
+   "name": "ping",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "50494e470d0a504f4e470d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 6
+  },
+  {
+   "name": "msg",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "4d534720464f4f2e42415220392031310d0a48656c6c6f20576f726c640d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 31
+  },
+  {
+   "name": "hpub",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "4850554220464f4f2032322033330d0a4e4154532f312e300d0a4261723a2042617a0d0a0d0a48656c6c6f204e415453210d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 51
+  },
+  {
+   "name": "info",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "494e464f207b22706f7274223a343232327d0d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 20
+  },
+  {
+   "name": "empty",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": ""
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 0
+  },
+  {
+   "name": "cut-line",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "50494e"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 0
+  },
+  {
+   "name": "cut-payload",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "4d53472061203120350d0a68656c"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": 0
+  },
+  {
+   "name": "payload-at-limit",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "505542206120330d0a6162630d0a"
+    },
+    9,
+    9,
+    3
+   ],
+   "returns": 14
+  },
+  {
+   "name": "line-too-long",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "535542206161616120310d0a"
+    },
+    9,
+    9,
+    3
+   ],
+   "returns": -1
+  },
+  {
+   "name": "bare-newline",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "50494e470a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -2
+  },
+  {
+   "name": "stray-return",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "50490d4e470d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -3
+  },
+  {
+   "name": "unknown",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "4f4e450d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -4
+  },
+  {
+   "name": "missing",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "53554220666f6f0d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -5
+  },
+  {
+   "name": "too-many",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "50494e4720310d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -6
+  },
+  {
+   "name": "bad-number",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "5055422061202d310d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -7
+  },
+  {
+   "name": "payload-too-large",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "505542206120340d0a"
+    },
+    9,
+    9,
+    3
+   ],
+   "returns": -8
+  },
+  {
+   "name": "headers-past-end",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "485055422061203220310d0a"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -9
+  },
+  {
+   "name": "payload-unended",
+   "export": "next_message",
+   "args": [
+    {
+     "hex": "505542206120320d0a616263"
+    },
+    4096,
+    1048576,
+    1048576
+   ],
+   "returns": -10
+  },
+  {
+   "name": "headers",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e300d0a4261723a2042617a0d0a0d0a"
+    }
+   ],
+   "returns": 0
+  },
+  {
+   "name": "headers-status",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e3020343034204e6f204d657373616765730d0a0d0a"
+    }
+   ],
+   "returns": 0
+  },
+  {
+   "name": "headers-version",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e310d0a0d0a"
+    }
+   ],
+   "returns": 11
+  },
+  {
+   "name": "headers-bad-status",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e302039390d0a0d0a"
+    }
+   ],
+   "returns": 12
+  },
+  {
+   "name": "headers-name",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e300d0a6120623a20780d0a0d0a"
+    }
+   ],
+   "returns": 13
+  },
+  {
+   "name": "headers-unended",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e300d0a"
+    }
+   ],
+   "returns": 14
+  },
+  {
+   "name": "headers-early",
+   "export": "check_headers",
+   "args": [
+    {
+     "hex": "4e4154532f312e300d0a0d0a613a20780d0a0d0a"
+    }
+   ],
+   "returns": 15
+  }
+ ]
+}

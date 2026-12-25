@@ -1,0 +1,25 @@
+-- | The check of cinch-nats's parser proof set (port.json "proofs"). Building it with Stage 3 checks
+-- nats/part, copy, message, read, header and write whole: every byte access's bound, every partial
+-- operation's evidence and every loop's measure. Run, it exits 0 when nothing at all is no message
+-- and no header block, and an empty subject is refused.
+
+import data/bytes as bytes
+import data/core (Err, None, Ok)
+import nats/copy
+import nats/error
+import nats/header (BadStart, Started, start)
+import nats/message (Subscribe, usual)
+import nats/part (part-of)
+import nats/read (More, read)
+import nats/write (write)
+
+main: [IO] Int
+main =
+  let none = part-of (bytes/new 0) in
+  case read usual none of
+    More _ -> case start none of
+      Started _ _ -> 1
+      BadStart _ -> case write (Subscribe none None none) of
+        Ok _ -> 1
+        Err _ -> 0
+    _ -> 1

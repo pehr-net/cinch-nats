@@ -1,0 +1,51 @@
+-- | Why a message was refused, by the reader, the header reader or the writer.
+--
+-- Written for this library: async-nats gives most of these as sentences, not as kinds.
+
+import data/string (String)
+
+export Error (..), error-text
+
+data Error
+  -- The control line.
+  | LineTooLong
+  | BareNewline
+  | StrayReturn
+  | UnknownOperation
+  | MissingArguments
+  | TooManyArguments
+  | BadNumber
+  -- What follows it.
+  | PayloadTooLarge
+  | HeadersPastEnd
+  | MissingPayloadEnd
+  -- A header block.
+  | BadHeaderVersion
+  | BadStatus
+  | BadHeaderName
+  | HeadersUnended
+  | HeadersEndEarly
+  -- A field given to the writer.
+  | EmptyField
+  | BadField
+
+-- | The kind's name.
+error-text: Error -> String
+error-text e = case e of
+  LineTooLong -> "LineTooLong"
+  BareNewline -> "BareNewline"
+  StrayReturn -> "StrayReturn"
+  UnknownOperation -> "UnknownOperation"
+  MissingArguments -> "MissingArguments"
+  TooManyArguments -> "TooManyArguments"
+  BadNumber -> "BadNumber"
+  PayloadTooLarge -> "PayloadTooLarge"
+  HeadersPastEnd -> "HeadersPastEnd"
+  MissingPayloadEnd -> "MissingPayloadEnd"
+  BadHeaderVersion -> "BadHeaderVersion"
+  BadStatus -> "BadStatus"
+  BadHeaderName -> "BadHeaderName"
+  HeadersUnended -> "HeadersUnended"
+  HeadersEndEarly -> "HeadersEndEarly"
+  EmptyField -> "EmptyField"
+  BadField -> "BadField"
