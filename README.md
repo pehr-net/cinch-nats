@@ -12,7 +12,8 @@ the Cinch project. Where this library misreads a message, the bug is ours.
 ## Status
 
 As of 2026-12-25 the reader, the header reader and the writer compile with the pinned Cinch, and their 25 tests by
-hand pass. **It has not been compared with another parser yet.** The build that checks every bound, fault and
+hand pass. Compared with nats-server's and nats.c's parsers on 60,016 pieces of a stream, it differs only in the
+ways listed below (Conformance); both come from the NATS project, so they count as one judge. The build that checks every bound, fault and
 loop passed once; the false versions of those claims, which must be refused, have not been tried. The functions for
 Rust and Python have never been compiled. Do not depend on this library yet.
 
@@ -87,8 +88,13 @@ answer is right is tested, not proved.
 
 ## Conformance
 
-**The first run found a fault in this library, since fixed: a zero byte before an operation's name was ignored. The
-run after the fix has not ended.** The protocol has no official test suite that we know of. `run.py conformance` gives this
+**No difference that is not listed**, on 2026-12-25: 28,393 of 29,735 pieces give the same answer as nats-server and
+26,354 of 30,281 the same as nats.c, and every other one is of a kind in the table above, a refusal on one side while the
+other waits for more bytes, or nats.c's early hand-over (`conformance/verdict.txt` counts each kind). Of the messages
+written back, nats-server reads all 18,002 the same, and nats.c all but 390 of 17,546, whose ids it cannot hold. The
+first run had found a fault here, since fixed: a zero byte before an operation's name was ignored.
+
+The protocol has no official test suite that we know of. `run.py conformance` gives this
 library and two parsers about 60,000 pieces of a stream: messages one after another, the same with one edit,
 and the same cut short.
 

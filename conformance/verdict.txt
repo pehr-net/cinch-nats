@@ -1,0 +1,27 @@
+read, nats-server: 28393 of 29735 answers the same
+    36 read by the judge, refused here: INFO or CONNECT without a space
+    72 read by the judge, refused here: UNSUB with a count that is no number of up to nine digits
+    414 read by the judge, refused here: a carriage return without a newline
+    419 read by the judge, refused here: a newline without a carriage return
+    34 read by the judge, refused here: more behind PING, PONG or +OK
+    20 read by the judge, refused here: nothing behind INFO, CONNECT or -ERR
+    208 refused by the judge while this library waits for the rest
+    139 refused here while the judge waits for the rest
+read, nats.c: 26354 of 30281 answers the same
+    460 an id that is no number below 2^63: refused or changed by the judge, kept here
+    264 handed over by the judge at the carriage return, before the newline this library waits for
+    313 read by the judge, refused here: a carriage return without a newline
+    1 read by the judge, refused here: a line past the limit
+    290 read by the judge, refused here: a newline without a carriage return
+    2217 read by the judge, refused here: a payload not followed by a line end
+    29 read by the judge, refused here: a size of ten digits or more
+    48 read by the judge, refused here: more behind PING, PONG or +OK
+    13 read by the judge, refused here: nothing behind INFO, CONNECT or -ERR
+    180 refused by the judge while this library waits for the rest
+    112 refused here while the judge waits for the rest
+read, messages read: {'connect': 1714, 'err': 3922, 'info': 3312, 'msg': 20892, 'ok': 2504, 'ping': 3755, 'pong': 3921, 'pub': 10942, 'sub': 6411, 'unsub': 3743}
+written, nats-server: 18002 of 18002 answers the same
+written, nats.c: 17156 of 17546 answers the same
+    390 an id that is no number below 2^63: refused or changed by the judge, kept here
+written, messages read: {'connect': 1714, 'err': 3922, 'info': 3312, 'msg': 17094, 'ok': 2504, 'ping': 3755, 'pong': 3921, 'pub': 8938, 'sub': 6411, 'unsub': 3743}
+0 differences not listed
