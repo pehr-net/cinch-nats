@@ -11,19 +11,19 @@ the Cinch project. Where this library misreads a message, the bug is ours.
 
 ## Status
 
-As of 2026-12-25 **nothing here has been compiled, tested or proved.** The reader, the header reader, the
-writer, their tests, the claims with the false programs that must be refused, and the functions for Rust
-and Python are written, and so is the comparison with two other parsers. Until a build has
-passed, read every claim below as what is meant to be shown, and do not depend on this library.
+As of 2026-12-25 the reader, the header reader and the writer compile with the pinned Cinch, and their 25 tests by
+hand pass. **It has not been compared with another parser yet.** The build that checks every bound, fault and
+loop passed once; the false versions of those claims, which must be refused, have not been tried. The functions for
+Rust and Python have never been compiled. Do not depend on this library yet.
 
 ## Scope
 
 | Part | What | State |
 | --- | --- | --- |
-| `INFO`, `MSG`, `HMSG`, `+OK`, `-ERR` | What a server sends: read and written | Written, never compiled |
-| `CONNECT`, `PUB`, `HPUB`, `SUB`, `UNSUB` | What a client sends: read and written | Written, never compiled |
-| `PING`, `PONG` | Sent by both | Written, never compiled |
-| Header blocks | The version line with its status, and each name and value; a block made from names and values | Written, never compiled |
+| `INFO`, `MSG`, `HMSG`, `+OK`, `-ERR` | What a server sends: read and written | Tested by hand |
+| `CONNECT`, `PUB`, `HPUB`, `SUB`, `UNSUB` | What a client sends: read and written | Tested by hand |
+| `PING`, `PONG` | Sent by both | Tested by hand |
+| Header blocks | The version line with its status, and each name and value; a block made from names and values | Tested by hand |
 | The JSON in `INFO` and `CONNECT` | Its bytes, unread | Later, perhaps by the standard library's JSON |
 | Whether a subject is a good one, and which a wildcard matches | Nothing: a subject is any word without a blank | Later |
 | Networking, TLS, authentication, reconnecting, JetStream | Nothing | Left out |
