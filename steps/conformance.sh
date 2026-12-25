@@ -16,7 +16,9 @@ print(json.dumps({"Replace": {top + "/server/zz_judge.go": here + "/conformance/
                               top + "/zz_judge/main.go": here + "/conformance/server/main.go"}}))' \
   "$server" "$PWD" > "$at/overlay.json"
 export GOROOT="$PORT_SRC/go" GOPATH="$at/gopath" GOCACHE="$at/gocache" GOTOOLCHAIN=local GOFLAGS="-mod=readonly -modcacherw" \
-  GOPROXY="file://$PORT_SRC/go-modules" GONOSUMDB='*' GOSUMDB=off CGO_ENABLED=0 GOTELEMETRY=off GOWORK=off HOME="$at"
+  GOPROXY="file://$PORT_SRC/go-modules" CGO_ENABLED=0 GOTELEMETRY=off GOWORK=off HOME="$at"
+# go.sum names every module, so Go refuses one that is missing there or differs. `mod verify` says so aloud.
+(cd "$server" && "$GOROOT/bin/go" mod download && "$GOROOT/bin/go" mod verify)
 (cd "$server" && "$GOROOT/bin/go" build -p "$(nproc)" -overlay "$at/overlay.json" -o "$at/server" ./zz_judge)
 
 CINCH_SHARED_CACHE="$CINCH_STAGE3_CACHE" "$CINCH_PROJECT" --stage "$CINCH_STAGE3" --root . \
