@@ -13,9 +13,10 @@ the Cinch project. Where this library misreads a message, the bug is ours.
 
 As of 2026-12-25 the reader, the header reader and the writer compile with the pinned Cinch, and their 25 tests by
 hand pass. Compared with nats-server's and nats.c's parsers on 60,016 pieces of a stream, it differs only in the
-ways listed below (Conformance); both come from the NATS project, so they count as one judge. The build that checks every bound, fault and
-loop passed once; the false versions of those claims, which must be refused, have not been tried. The functions for
-Rust and Python have never been compiled. Do not depend on this library yet.
+ways listed below (Conformance); both come from the NATS project, so they count as one judge. **Its claims are proved** (Claims), for the compiler
+and options proofs/result.json names. **Called from Rust and from Python**, installed as a crate and as a wheel, it
+gives the same right answers on 25 of 25 cases and leaks nothing (conformance/routes/result.json), on x86-64 Linux
+only. Two cases of a million bytes have been added since and have not run. Neither package is published.
 
 ## Scope
 
@@ -77,10 +78,9 @@ one. async-nats's writer relies on its callers for that.
 
 ## Claims
 
-Stated in port.json and **not proved yet**: every byte read is in bounds, nothing faults and every loop
-ends, on any input and any limits. That no function has an effect or calls C has been checked from the
-source, and must be checked again on what the compiler builds. Each claim has false programs under
-`proofs/false` that must be refused.
+Stated in port.json and proved, with the answers in proofs/result.json: every byte read is in bounds, no trap is
+reached and every loop ends, on any input and any limits, **as long as memory and stack do not run out**; and no
+function has an effect or calls C. The false programs under `proofs/false` were each refused.
 
 **That a stated length takes no memory is not proved.** Cinch's types do not say what a function allocates.
 It can be read from the source: `nats/read` and `nats/header` import nothing that makes a buffer. That an

@@ -1,0 +1,202 @@
+{
+ "date": "2026-12-25T07:49:52-0600",
+ "port_commit": "bd34483e5",
+ "machine": "cinchb",
+ "opt": 2,
+ "compiler": {
+  "name": "Cinch Stage 3",
+  "upstream_rev": "dd48b48474aad47897522d8d913bd199ddaefb62",
+  "upstream_date": "2026-12-24",
+  "patches": [],
+  "tree_diff_sha256": null,
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
+  "driver_sha256": "2be93aa7868957d6b370bb8e2f9311badc6670afb3dcee47d9deba0e6349cd19",
+  "driver_key": "decb48720986a595",
+  "target": "x86_64-pc-linux-gnu",
+  "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "os": "Ubuntu 26.04.1 LTS"
+ },
+ "claims": {
+  "effects/pure-core": {
+   "claim": "no export of nats/error, part, copy, message, read, header or write has an effect in its type, and the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "0a8b90293f8b48523e686b9c275c79219e0717a9",
+    "nats/copy.cinch": "e5e067b22dd926cc23c194e919d77b76ed18c173",
+    "nats/error.cinch": "1b74be6af5a1b94bf556feeb0ab0986b54a4a14f",
+    "nats/header.cinch": "d4ba88538b92e432ebe77c01a7372b87f2e9f21e",
+    "nats/message.cinch": "e964e563a1a0e9a0f8a44481fd8fb7ecb1900879",
+    "nats/part.cinch": "5008be7e767ac50af37283a04451cbd4c3c7799c",
+    "nats/read.cinch": "3d3001c2edb88063a870e1603c4aaff92c86634f",
+    "nats/write.cinch": "1188c6a3cea2934d7d9a42e6342d24391e6c780c",
+    "proofs/false/effects-ambient/clock-read.cinch": "eb1df06919cf7f2bbb7e3573513afb31bc6544d3",
+    "proofs/false/effects-ambient/clock-read/part.cinch": "36826ae6e8fc466ec68f84655a4b4dcdee583071",
+    "tests/check.cinch": "d82625461976fdbe0881506b6eb056a3432ecb34",
+    "tests/header.cinch": "9185ee7fd728e620c5c09c2477b590feaceb838d",
+    "tests/read.cinch": "893ebcfe55daf624be1fffada8ba01ea53441bda",
+    "tests/refuse.cinch": "8d01cfaf7cc726ac7f4f0773ff8d924c3dd5c413",
+    "tests/say.cinch": "eb729a08f9e6e990010bbe38ca91febda5ade434",
+    "tests/write.cinch": "0eb4120e1b58c75d3aefdabd644c259609288df7"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused"
+   }
+  },
+  "effects/capability-only": {
+   "claim": "no export of nats/error, part, copy, message, read, header or write does input or output, so none reaches a network, file, clock, environment or random source: the source of every module they reach, the standard library apart, holds no foreign import, no prim and no axiom",
+   "entry": "main.cinch",
+   "surface": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "0a8b90293f8b48523e686b9c275c79219e0717a9",
+    "nats/copy.cinch": "e5e067b22dd926cc23c194e919d77b76ed18c173",
+    "nats/error.cinch": "1b74be6af5a1b94bf556feeb0ab0986b54a4a14f",
+    "nats/header.cinch": "d4ba88538b92e432ebe77c01a7372b87f2e9f21e",
+    "nats/message.cinch": "e964e563a1a0e9a0f8a44481fd8fb7ecb1900879",
+    "nats/part.cinch": "5008be7e767ac50af37283a04451cbd4c3c7799c",
+    "nats/read.cinch": "3d3001c2edb88063a870e1603c4aaff92c86634f",
+    "nats/write.cinch": "1188c6a3cea2934d7d9a42e6342d24391e6c780c",
+    "proofs/false/effects-ambient/clock-read.cinch": "eb1df06919cf7f2bbb7e3573513afb31bc6544d3",
+    "proofs/false/effects-ambient/clock-read/part.cinch": "36826ae6e8fc466ec68f84655a4b4dcdee583071",
+    "tests/check.cinch": "d82625461976fdbe0881506b6eb056a3432ecb34",
+    "tests/header.cinch": "9185ee7fd728e620c5c09c2477b590feaceb838d",
+    "tests/read.cinch": "893ebcfe55daf624be1fffada8ba01ea53441bda",
+    "tests/refuse.cinch": "8d01cfaf7cc726ac7f4f0773ff8d924c3dd5c413",
+    "tests/say.cinch": "eb729a08f9e6e990010bbe38ca91febda5ade434",
+    "tests/write.cinch": "0eb4120e1b58c75d3aefdabd644c259609288df7"
+   },
+   "false": {
+    "proofs/false/effects-ambient/clock-read.cinch": "refused"
+   }
+  },
+  "effects/foreign-listed": {
+   "claim": "nats/error, part, copy, message, read, header and write reach no C symbol, by a foreign import or from a prim; what the standard library calls is the compiler's",
+   "entry": "main.cinch",
+   "surface": [
+    "nats/error.cinch",
+    "nats/part.cinch",
+    "nats/copy.cinch",
+    "nats/message.cinch",
+    "nats/read.cinch",
+    "nats/header.cinch",
+    "nats/write.cinch"
+   ],
+   "foreign": [],
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "main.cinch": "0a8b90293f8b48523e686b9c275c79219e0717a9",
+    "nats/copy.cinch": "e5e067b22dd926cc23c194e919d77b76ed18c173",
+    "nats/error.cinch": "1b74be6af5a1b94bf556feeb0ab0986b54a4a14f",
+    "nats/header.cinch": "d4ba88538b92e432ebe77c01a7372b87f2e9f21e",
+    "nats/message.cinch": "e964e563a1a0e9a0f8a44481fd8fb7ecb1900879",
+    "nats/part.cinch": "5008be7e767ac50af37283a04451cbd4c3c7799c",
+    "nats/read.cinch": "3d3001c2edb88063a870e1603c4aaff92c86634f",
+    "nats/write.cinch": "1188c6a3cea2934d7d9a42e6342d24391e6c780c",
+    "proofs/false/effects-foreign/libc-uses.cinch": "c291536aaf58575a0ac3b167d723c33a8d686f55",
+    "proofs/false/effects-foreign/libc-uses/part.cinch": "8bee8f15ce38d9c86a63a1fe4730f0f67047d7a4",
+    "tests/check.cinch": "d82625461976fdbe0881506b6eb056a3432ecb34",
+    "tests/header.cinch": "9185ee7fd728e620c5c09c2477b590feaceb838d",
+    "tests/read.cinch": "893ebcfe55daf624be1fffada8ba01ea53441bda",
+    "tests/refuse.cinch": "8d01cfaf7cc726ac7f4f0773ff8d924c3dd5c413",
+    "tests/say.cinch": "eb729a08f9e6e990010bbe38ca91febda5ade434",
+    "tests/write.cinch": "0eb4120e1b58c75d3aefdabd644c259609288df7"
+   },
+   "false": {
+    "proofs/false/effects-foreign/libc-uses.cinch": "refused"
+   }
+  },
+  "parser/bounds": {
+   "claim": "every byte read and copied in nats/error, part, copy, message, read, header and write is in bounds, on any bytes and any positions whatever, a Part made by the caller included: each goes through part's byte-at or copy's put, whose tests discharge the data/bytes preconditions",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "nats/copy.cinch": "e5e067b22dd926cc23c194e919d77b76ed18c173",
+    "nats/error.cinch": "1b74be6af5a1b94bf556feeb0ab0986b54a4a14f",
+    "nats/header.cinch": "d4ba88538b92e432ebe77c01a7372b87f2e9f21e",
+    "nats/message.cinch": "e964e563a1a0e9a0f8a44481fd8fb7ecb1900879",
+    "nats/part.cinch": "5008be7e767ac50af37283a04451cbd4c3c7799c",
+    "nats/read.cinch": "3d3001c2edb88063a870e1603c4aaff92c86634f",
+    "nats/write.cinch": "1188c6a3cea2934d7d9a42e6342d24391e6c780c",
+    "proofs/check/library.cinch": "7e82957b63e3bf4e4875bbfd1c43cb67ade8c98a",
+    "proofs/false/parser-bounds/one-past.cinch": "21b51d196818a1ea5c9a7adf69349c60641f9683",
+    "proofs/false/parser-bounds/stated-length.cinch": "bfab8d20aea3c4e4172434250aa5bd07f6ccacdd"
+   },
+   "false": {
+    "proofs/false/parser-bounds/one-past.cinch": "refused",
+    "proofs/false/parser-bounds/stated-length.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/no-fault": {
+   "claim": "no trap is reachable from any input in nats/error, part, copy, message, read, header and write: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every sum and product of positions is a total wrapping form; running out of memory or stack is outside the claim",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "nats/copy.cinch": "e5e067b22dd926cc23c194e919d77b76ed18c173",
+    "nats/error.cinch": "1b74be6af5a1b94bf556feeb0ab0986b54a4a14f",
+    "nats/header.cinch": "d4ba88538b92e432ebe77c01a7372b87f2e9f21e",
+    "nats/message.cinch": "e964e563a1a0e9a0f8a44481fd8fb7ecb1900879",
+    "nats/part.cinch": "5008be7e767ac50af37283a04451cbd4c3c7799c",
+    "nats/read.cinch": "3d3001c2edb88063a870e1603c4aaff92c86634f",
+    "nats/write.cinch": "1188c6a3cea2934d7d9a42e6342d24391e6c780c",
+    "proofs/check/library.cinch": "7e82957b63e3bf4e4875bbfd1c43cb67ade8c98a",
+    "proofs/false/parser-no-fault/negative-start.cinch": "4772ff5cdda93f2a539f1eb5b0e3fdc6fd1088b2"
+   },
+   "false": {
+    "proofs/false/parser-no-fault/negative-start.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "parser/terminates": {
+   "claim": "every loop and recursion in nats/error, part, copy, message, read, header and write ends on every input, by a measure the checker proves: bytes left in the range, arguments that may still follow, or the rest of a list",
+   "check": "proofs/check/library.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "nats/copy.cinch": "e5e067b22dd926cc23c194e919d77b76ed18c173",
+    "nats/error.cinch": "1b74be6af5a1b94bf556feeb0ab0986b54a4a14f",
+    "nats/header.cinch": "d4ba88538b92e432ebe77c01a7372b87f2e9f21e",
+    "nats/message.cinch": "e964e563a1a0e9a0f8a44481fd8fb7ecb1900879",
+    "nats/part.cinch": "5008be7e767ac50af37283a04451cbd4c3c7799c",
+    "nats/read.cinch": "3d3001c2edb88063a870e1603c4aaff92c86634f",
+    "nats/write.cinch": "1188c6a3cea2934d7d9a42e6342d24391e6c780c",
+    "proofs/check/library.cinch": "7e82957b63e3bf4e4875bbfd1c43cb67ade8c98a",
+    "proofs/false/parser-terminates/fields-in-place.cinch": "0cc4d691f0b62133849f9fb951503194f90e38df",
+    "proofs/false/parser-terminates/same-byte.cinch": "2403456b6ff131ae0ff77d484ad8b9ec1126ca36"
+   },
+   "false": {
+    "proofs/false/parser-terminates/fields-in-place.cinch": "refused",
+    "proofs/false/parser-terminates/same-byte.cinch": "refused"
+   },
+   "assumed": []
+  }
+ }
+}

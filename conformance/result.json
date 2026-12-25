@@ -1,0 +1,37 @@
+{
+ "suite": "generated client and server messages, whole, split, joined and damaged, read and written again, held against nats-server's parser for what a client sends and nats.c's for what a server sends",
+ "passed": 89905,
+ "total": 89905,
+ "date": "2026-12-25",
+ "port_commit": "122092dcf",
+ "sections": {
+  "read, nats-server": {
+   "passed": 28393,
+   "total": 28393
+  },
+  "read, nats-server: differs as the README lists, not in the total": {
+   "passed": 1342,
+   "total": 1342
+  },
+  "read, nats.c": {
+   "passed": 26354,
+   "total": 26354
+  },
+  "read, nats.c: differs as the README lists, not in the total": {
+   "passed": 3927,
+   "total": 3927
+  },
+  "written, nats-server": {
+   "passed": 18002,
+   "total": 18002
+  },
+  "written, nats.c": {
+   "passed": 17156,
+   "total": 17156
+  },
+  "written, nats.c: differs as the README lists, not in the total": {
+   "passed": 390,
+   "total": 390
+  }
+ }
+}
