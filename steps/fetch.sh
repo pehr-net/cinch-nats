@@ -1,5 +1,5 @@
 # The upstreams the port follows and is judged by, each at upstream.json's commit; and what building
-# nats-server takes: Go, and the modules its go.sum names. Nothing fetched is run here (port.json, step
+# nats-server takes: Go, and the modules its go.sum names; and the crates compare.cinch is built with. Nothing fetched is run here (port.json, step
 # "fetch", in the fetch sandbox): steps/conformance.sh builds without a network, where Go holds each
 # module against go.sum.
 set -eo pipefail
@@ -17,3 +17,5 @@ for k, u in json.load(open("upstream.json"))["upstreams"].items():
   du -sh "$dir" | cut -f1
 done
 python3 -I conformance/fetch-go.py "$PORT_SRC"
+
+cargo fetch --locked --quiet --manifest-path routes/crates/Cargo.toml 2>&1

@@ -1,0 +1,155 @@
+-- | This library against the libraries it competes with, in one process: the reader of the Rust client
+-- async-nats, which it is ported from, and Python's nats-py, through cinch-bindings' `crates` and `pypi`
+-- routes. Built on Stage 3 with both routes and run by bench/compare.py (port.json, step "compare").
+-- cinch-dwarf's compare.cinch, its pattern copied.
+--
+-- Three cases, each a call per library per round, timed around that one call by portbench's clocks
+-- (competitors/src/clocks.rs), so no library pays process start-up. Each reads a whole stream of what a
+-- server sends (bench/input.py):
+--
+--   small      messages of 16 bytes.
+--   headers    messages of 128 bytes with three headers, each header read.
+--   large      messages of 4,096 bytes.
+--
+-- The answer adds up, for each message, one and the bytes of its subject, its payload and its headers'
+-- names and values.
+--
+-- The three do not do the same work. This library reads from a buffer that has the stream and gives ranges
+-- of it, copying nothing. The other two are fed as their clients are from a socket: async-nats copies the
+-- stream into its read buffer, 65,535 bytes long, and gives payloads that share it and copies of the rest;
+-- nats-py takes pieces of 32,768 bytes and copies each field. Their loops are in their own languages
+-- (competitors/src/lib.rs, bench/pyreader.py), so each pays for one call through the route a case.
+--
+-- Prints one line per case, library and round: case, library, wall ns, the calling thread's CPU
+-- ns, the process's CPU ns, the CPU the call started and ended on, and the answer. The rounds
+-- interleave the libraries. They are 21, or what PORTBENCH_ROUNDS says.
+--
+-- Exit status: 0 done; 2 no directory was given. A reader that fails answers with a negative number.
+
+import data/bytes as bytes
+import data/core (Cons, None, Ok, Option, Some)
+import data/list as list
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
+import data/nat as nat
+import data/string (String)
+import data/string as string
+import effect/process (args)
+import nats/header as header
+import nats/message (Deliver, usual)
+import nats/part (Part, part-of, size-of)
+import nats/read (Got, read)
+import portlib/file (slurp)
+import route/held (Held, with-bytes)
+import route/py (py-str)
+
+foreign import ccall "portbench_wall_ns" now-ns: [IO] I64
+foreign import ccall "portbench_thread_cpu_ns" thread-cpu-ns: [IO] I64
+foreign import ccall "portbench_process_cpu_ns" process-cpu-ns: [IO] I64
+foreign import ccall "portbench_cpu" cpu-now: [IO] I64
+foreign import ccall "nats_competitors::rounds" rounds-from: I64 -> [IO] I64
+foreign import ccall "nats_competitors::work" rs-work: Held -> [IO] Held
+foreign import ccall "nats_competitors::messages" rs-messages: Held -> [IO] I64
+foreign import ccall "py:pyreader.stream" py-stream: Held -> [IO] Held
+foreign import ccall "py:pyreader.messages" py-messages: Held -> [IO] I64
+
+-- This library ---------------------------------------------------------------------
+
+#[decreases(n - p)]
+messages: Bytes -> I64 -> I64 -> I64 -> I64
+messages b n p sum =
+  if p < n then case read usual (Part { buf = b, from = p, to = n }) of
+      Got m q ->
+        let more = wrapping-add-i64 sum (case m of
+          Deliver subject _ _ block payload -> wrapping-add-i64 (headers block) (wrapping-add-i64 1 (wrapping-add-i64 (size-of subject) (size-of payload)))
+          _ -> 0) in
+        if p < q then messages b n q more else -1
+      _ -> -1
+    else sum
+
+headers: Option Part -> I64
+headers block = case block of
+  None -> 0
+  Some s -> case header/start s of
+    header/BadStart _ -> 0
+    header/Started _ p -> fields s s.to p 0
+
+#[decreases(n - p)]
+fields: Part -> I64 -> I64 -> I64 -> I64
+fields s n p sum = case header/next s p of
+  header/Field name value q ->
+    let more = wrapping-add-i64 sum (wrapping-add-i64 (size-of name) (size-of value)) in
+    if p < n && p < q then fields s n q more else more
+  _ -> sum
+
+-- Timing ---------------------------------------------------------------------------
+
+nat-of: I64 -> Nat
+nat-of x = if 0 <= x then nat/from-i64 x else 0
+
+say: String -> [IO] Unit
+say s = ioWrite (string/to-bytes (string/concat s "\n"))
+
+sp: String -> String -> String
+sp a b = string/concat a (string/concat " " b)
+
+-- | One timed call. The CPU clocks are read outside the wall clock, so their own cost stays out
+-- of the wall time.
+timed: String -> String -> (Unit -> [IO] I64) -> [IO] Unit
+timed workload name call = do
+  c0 <- cpu-now
+  p0 <- process-cpu-ns
+  h0 <- thread-cpu-ns
+  t0 <- now-ns
+  answer <- call ()
+  t1 <- now-ns
+  h1 <- thread-cpu-ns
+  p1 <- process-cpu-ns
+  c1 <- cpu-now
+  say (sp workload (sp name (string/join (list/map string/from-i64 [
+    wrapping-sub-i64 t1 t0, wrapping-sub-i64 h1 h0, wrapping-sub-i64 p1 p0, c0, c1, answer]) " ")))
+
+-- | What every library works on.
+data Stream = { name: String, bytes: Bytes, rust: Held, python: Held }
+
+or-empty: Option Bytes -> Bytes
+or-empty o = case o of
+  None -> bytes/new 0
+  Some b -> b
+
+stream: String -> String -> [IO] Stream
+stream dir name = do
+  let path = string/concat-all [dir, "/", name]
+  got <- slurp path
+  let b = or-empty got
+  rust <- with-bytes b (\x -> rs-work x)
+  file <- py-str path
+  python <- py-stream file
+  Stream { name = name, bytes = b, rust = rust, python = python }
+
+case-of: Stream -> [IO] Unit
+case-of s = do
+  _ <- timed s.name "cinch-nats" (\_ -> messages s.bytes (part-of s.bytes).to 0 0)
+  _ <- timed s.name "async-nats-reader" (\_ -> rs-messages s.rust)
+  timed s.name "nats-py" (\_ -> py-messages s.python)
+
+#[decreases(k)]
+rounds: Stream -> Stream -> Stream -> Nat -> [IO] Unit
+rounds a b c k =
+  if k == 0 then () else do
+    _ <- case-of a
+    _ <- case-of b
+    _ <- case-of c
+    rounds a b c (k - 1)
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons dir _) -> do
+      k <- rounds-from 21
+      small <- stream dir "small"
+      with-headers <- stream dir "headers"
+      large <- stream dir "large"
+      _ <- rounds small with-headers large (nat-of k)
+      0
+    _ -> 2

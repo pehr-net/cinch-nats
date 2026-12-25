@@ -1,0 +1,32 @@
+# The Rust side of compare.cinch: async-nats's reader of messages, and the clocks around every timed
+# call (cinch-ports' portbench/README.md, "Clocks").
+#
+# async-nats keeps its reader private to the crate, so no program can call it without a server. Its three
+# source files that read a message are built here unchanged (src/lib.rs), from the commit upstream.json
+# pins: steps/compare.sh links them at src/async-nats. The crates below are those that they use.
+[package]
+name = "nats-competitors"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Standalone: not part of any enclosing workspace.
+[workspace]
+
+[lib]
+name = "nats_competitors"
+
+[dependencies]
+bytes = { version = "1.11.1", features = ["serde"] }
+memchr = "2.4"
+portable-atomic = "1"
+serde = { version = "1.0.184", features = ["derive"] }
+serde_json = "1.0.104"
+tokio = { version = "1.36", features = ["io-util"] }
+tracing = "0.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }
+
+[profile.release]
+panic = "abort"

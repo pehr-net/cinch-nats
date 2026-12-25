@@ -9,6 +9,14 @@
   "nats",
   "tests",
   "proofs",
+  "compare.cinch",
+  "bench/compare.py",
+  "bench/input.py",
+  "bench/pyreader.py",
+  "bench/record.py",
+  "competitors/Cargo.toml",
+  "competitors/src",
+  "routes",
   "cinch-nats.cinch",
   "conformance/questions.py",
   "conformance/judge.py",
@@ -318,6 +326,29 @@
      "as": "file"
     }
    ]
+  },
+  "compare": {
+   "help": "this library, async-nats's reader and nats-py timed in one Stage 3 process through the routes; the record into bench/results/. Arguments: --launches N, --rounds N",
+   "sandbox": "build",
+   "script": "steps/compare.sh",
+   "timing": true,
+   "bring_back": [
+    {
+     "from": "record.json",
+     "to": "bench/results/",
+     "as": "record"
+    }
+   ]
+  }
+ },
+ "benches": {
+  "compare": {
+   "subject": "read the messages a NATS server sends",
+   "cases": {
+    "small": "read 4,000 messages of 16 bytes",
+    "headers": "read 2,000 messages of 128 bytes with three headers each",
+    "large": "read 1,000 messages of 4,096 bytes"
+   }
   }
  }
 }

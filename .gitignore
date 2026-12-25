@@ -19,3 +19,8 @@ __pycache__/
 scratch/*
 !scratch/README.md
 !scratch/CACHEDIR.TAG
+
+# What steps/compare.sh links or builds, should a tree be copied back.
+/competitors/src/async-nats
+/competitors/target/
+/routes/crates/target/

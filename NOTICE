@@ -12,4 +12,7 @@ takes from nats-server (https://github.com/nats-io/nats-server, commit 0045630c9
 the rule that a size has at most nine digits, and the default limits. Example messages in tests/ are
 from the published protocol and from async-nats's tests.
 
+competitors/src/lib.rs, which only the speed comparison uses, has the declarations of ServerOp, ClientOp and
+Statistics from async-nats's src/lib.rs and src/client.rs, shortened. It is no part of the library.
+
 nats/part.cinch, nats/copy.cinch and tests/check.cinch take their shape from cinch-dwarf, by the same author.

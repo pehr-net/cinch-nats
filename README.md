@@ -35,6 +35,11 @@ only. Neither package is published.
 `nats/read` and `nats/write` are what a program imports, with `nats/message` for the messages, `nats/header`
 for header blocks and `nats/copy` to keep a field after its buffer is gone.
 
+**From Rust and Python** (`cinch-nats.cinch`): `next_message`, how many bytes the message at the start of the data
+takes, and `check_headers`, whether a header block is well formed ([docs/package-readme.md](docs/package-readme.md)).
+A user of async-nats or nats-py will miss the rest: a message's subject, reply subject, payload and headers are not
+handed over, nothing can be written, and there is no client behind them. From Cinch all but the client is there.
+
 ## Reading
 
 A caller appends what arrives to a buffer and calls `read` with its limits. The answer is a message and
@@ -133,6 +138,33 @@ server and the client is in `conformance/server` and `conformance/client`.
 Building nats-server takes Go 1.27.5 (BSD-3-Clause) and the eleven modules its go.sum names. `run.py fetch` puts
 them beside the upstreams' sources and installs nothing; Go checks the modules against go.sum.
 
+## Speed
+
+No speed has been measured yet. `run.py compare` times this library, async-nats's reader and nats-py on the same three
+streams of what a server sends, in one process and on one clock (compare.cinch): messages of 16 bytes, messages of 128
+bytes with three headers, all read, and messages of 4,096 bytes. There is no network and no `PING`, `INFO` or error among them.
+
+**async-nats's column is its internal reader without its network code, not a function its users can call.** Its own source
+files for reading are built unchanged from the pinned commit; none is committed here.
+
+The three do different work for the same answer:
+
+| | cinch-nats | async-nats's reader | nats-py |
+| --- | --- | --- | --- |
+| Gets the stream | In one buffer, read in place | Copied into its buffer of 65,535 bytes, as from a socket | In pieces of 32,768 bytes, as its client reads a socket |
+| Payload | A range of the buffer | Shared with its buffer, not copied | Copied |
+| Subject, header names and values | Ranges of the buffer | Copied into values of their own | Copied; headers decoded to text |
+| The line end after a payload | Checked | Skipped unseen | Skipped unseen |
+| Text checked as UTF-8 | No | The message's line and its headers | Headers only, bad bytes replaced |
+| A header's name | Checked byte by byte | Checked, and well-known names kept as a number | Checked to be ASCII without blanks |
+| A subject | Any word | Any word | Any word |
+
+nats-py's parser hands each message to its client, as in use; looking up the subscription and queueing the message, which
+the client does next, is left out for all three.
+
+<!-- portbench:begin -->
+<!-- portbench:end -->
+
 ## Working here
 
 Cinch, and anything third-party, runs only on a machine set aside for it, through cinch-ports'
@@ -155,6 +187,7 @@ installed crate and wheel would.
 | `proofs/` | The checks behind port.json's claims, and false versions of each, which must be refused |
 | `port.json`, `steps/`, `upstream.json`, `upstream-ledger.json` | What ships and runs, and what the port follows |
 | `testee.cinch`, `conformance/` | The comparison: the questions, the judge, and the two parsers' harnesses |
+| `compare.cinch`, `bench/`, `competitors/`, `routes/` | The speed comparison: the timed program, its input and records, and async-nats's and nats-py's sides |
 | `scratch/` | This checkout's leavings, never committed |
 
 ## Licence

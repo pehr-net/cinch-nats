@@ -68,6 +68,18 @@
    ],
    "branch": "master",
    "note": "the published protocol, reference/nats-protocol/nats-protocol/README.md. Its README of 2026 says nats.docs.v2 supersedes it"
+  },
+  "nats.py": {
+   "repo": "https://github.com/nats-io/nats.py.git",
+   "tag": "v2.17.0",
+   "commit": "67834bad61c61494569e6020ebba47a0e7b6b511",
+   "licence": "Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "reference"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "timed beside this library and never copied into it (compare.cinch)"
   }
  }
 }
