@@ -73,9 +73,10 @@ one. async-nats's writer relies on its callers for that.
 
 ## Claims
 
-Stated in port.json and **not checked yet**: every byte read is in bounds, nothing faults, every loop
-ends, and no function has an effect or calls C, on any input and any limits. Each has false programs
-under `proofs/false` that the prover must refuse.
+Stated in port.json and **not proved yet**: every byte read is in bounds, nothing faults and every loop
+ends, on any input and any limits. That no function has an effect or calls C has been checked from the
+source, and must be checked again on what the compiler builds. Each claim has false programs under
+`proofs/false` that must be refused.
 
 **That a stated length takes no memory is not proved.** Cinch's types do not say what a function allocates.
 It can be read from the source: `nats/read` and `nats/header` import nothing that makes a buffer. That an
