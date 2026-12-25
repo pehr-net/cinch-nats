@@ -1,0 +1,50 @@
+{
+ "upstreams": {
+  "nats.rs": {
+   "repo": "https://github.com/nats-io/nats.rs.git",
+   "tag": "async-nats/v0.53.0",
+   "commit": "808c149028166135f2cdcf50151fbebacc61cac8",
+   "licence": "Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "ported-from",
+    "reference"
+   ],
+   "stable": "^async-nats/v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "modules": {}
+  },
+  "nats-server": {
+   "repo": "https://github.com/nats-io/nats-server.git",
+   "tag": "v2.15.4",
+   "commit": "0045630c9d65e23d6173642b071d4c5d78d0de87",
+   "licence": "Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "reference"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$"
+  },
+  "nats.c": {
+   "repo": "https://github.com/nats-io/nats.c.git",
+   "tag": "v3.15.0",
+   "commit": "23f51ca6ee7daeec2536cdb38aeb702967baa17a",
+   "licence": "Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "reference"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$"
+  },
+  "nats.docs": {
+   "repo": "https://github.com/nats-io/nats.docs.git",
+   "tag": null,
+   "commit": "f115becf6563e3bbe16bb94cbf87bfceb84199c1",
+   "licence": "Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "format-spec"
+   ],
+   "branch": "master"
+  }
+ }
+}
