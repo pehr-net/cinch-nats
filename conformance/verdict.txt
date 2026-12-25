@@ -24,4 +24,25 @@ written, nats-server: 18002 of 18002 answers the same
 written, nats.c: 17156 of 17546 answers the same
     390 an id that is no number below 2^63: refused or changed by the judge, kept here
 written, messages read: {'connect': 1714, 'err': 3922, 'info': 3312, 'msg': 17094, 'ok': 2504, 'ping': 3755, 'pong': 3921, 'pub': 8938, 'sub': 6411, 'unsub': 3743}
+header blocks read, nats.c: 20996 of 30000 answers the same
+    747 a tab before the status: nats.c skips spaces only, and takes the tab for the start of the status
+    3607 a value that nats.c cuts at a zero byte, or that has a vertical tab or a form feed at an end, which it drops
+    529 read by the judge, refused here: a carriage return without a newline
+    417 read by the judge, refused here: a name that is empty or holds a byte no name may, a line end included
+    409 read by the judge, refused here: a newline without a carriage return
+    2260 read by the judge, refused here: a status that is no number from 100 to 999
+    24 read by the judge, refused here: a value that goes on over another line
+    517 read by the judge, refused here: a version run together with what follows
+    474 read by the judge, refused here: no empty line at the end
+    20 read by the judge, refused here: two empty lines at the end
+header blocks read, Python's email parser: 13781 of 16860 answers the same
+    113 read by the judge, refused here: a carriage return without a newline
+    195 read by the judge, refused here: a newline without a carriage return
+    24 read by the judge, refused here: a value that goes on over another line
+    2747 read by the judge, refused here: no empty line at the end
+header blocks read, read to the end: 10226 of 30000
+header blocks written, nats.c: 6360 of 10226 answers the same
+    3866 a value that nats.c cuts at a zero byte, or that has a vertical tab or a form feed at an end, which it drops
+header blocks written, Python's email parser: 10226 of 10226 answers the same
+header blocks written, read to the end: 10226 of 10226
 0 differences not listed

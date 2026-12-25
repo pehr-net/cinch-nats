@@ -1,9 +1,9 @@
 {
- "suite": "generated client and server messages, whole, split, joined and damaged, read and written again, held against nats-server's parser for what a client sends and nats.c's for what a server sends",
- "passed": 89905,
- "total": 89905,
+ "suite": "generated client and server messages, whole, split, joined and damaged, read and written again, held against nats-server's parser for what a client sends and nats.c's for what a server sends; and header blocks, against nats.c's reader of headers and Python's email parser",
+ "passed": 141268,
+ "total": 141268,
  "date": "2026-12-25",
- "port_commit": "122092dcf",
+ "port_commit": "6ca02195f",
  "sections": {
   "read, nats-server": {
    "passed": 28393,
@@ -32,6 +32,34 @@
   "written, nats.c: differs as the README lists, not in the total": {
    "passed": 390,
    "total": 390
+  },
+  "header blocks read, nats.c": {
+   "passed": 20996,
+   "total": 20996
+  },
+  "header blocks read, nats.c: differs as the README lists, not in the total": {
+   "passed": 9004,
+   "total": 9004
+  },
+  "header blocks read, Python's email parser": {
+   "passed": 13781,
+   "total": 13781
+  },
+  "header blocks read, Python's email parser: differs as the README lists, not in the total": {
+   "passed": 3079,
+   "total": 3079
+  },
+  "header blocks written, nats.c": {
+   "passed": 6360,
+   "total": 6360
+  },
+  "header blocks written, nats.c: differs as the README lists, not in the total": {
+   "passed": 3866,
+   "total": 3866
+  },
+  "header blocks written, Python's email parser": {
+   "passed": 10226,
+   "total": 10226
   }
  }
 }

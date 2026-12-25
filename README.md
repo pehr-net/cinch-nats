@@ -13,7 +13,8 @@ the Cinch project. Where this library misreads a message, the bug is ours.
 
 As of 2026-12-25 the reader, the header reader and the writer compile with the pinned Cinch, and their 25 tests by
 hand pass. Compared with nats-server's and nats.c's parsers on 60,016 pieces of a stream, it differs only in the
-ways listed below (Conformance); both come from the NATS project, so they count as one judge. **Its claims are proved** (Claims), for the compiler
+ways listed below (Conformance); both come from the NATS project, so they count as one judge. **Header blocks have two**:
+nats.c's reader of headers and Python's email parser, on 30,000 blocks, with no difference that is not listed. **Its claims are proved** (Claims), for the compiler
 and options proofs/result.json names. **Called from Rust and from Python**, installed as a crate and as a wheel, it
 gives the same right answers on 27 of 27 cases, two of them of a million bytes, and leaks nothing (conformance/routes/result.json), on x86-64 Linux
 only. Neither package is published.
@@ -25,7 +26,7 @@ only. Neither package is published.
 | `INFO`, `MSG`, `HMSG`, `+OK`, `-ERR` | What a server sends: read and written | Tested by hand |
 | `CONNECT`, `PUB`, `HPUB`, `SUB`, `UNSUB` | What a client sends: read and written | Tested by hand |
 | `PING`, `PONG` | Sent by both | Tested by hand |
-| Header blocks | The version line with its status, and each name and value; a block made from names and values | Tested by hand |
+| Header blocks | The version line with its status, and each name and value; a block made from names and values | Tested by hand, and against nats.c and Python's email parser |
 | The JSON in `INFO` and `CONNECT` | Its bytes, unread | Later, perhaps by the standard library's JSON |
 | Whether a subject is a good one, and which a wildcard matches | Nothing: a subject is any word without a blank | Later |
 | Networking, TLS, authentication, reconnecting, JetStream | Nothing | Left out |
@@ -71,6 +72,14 @@ read different messages from the same bytes, so where they differ this library r
 nats.c, too, reads the bare newline, the bytes after `PING`, the payload without its line end and sizes of ten digits.
 It hands a message over at the carriage return after its payload, where this library waits for the newline. It
 keeps an id as a number, so one that is not a number below 2^63 is refused or changed there, and kept here.
+
+In a header block nats.c reads much that this library refuses: a line ended by a newline alone or holding a lone
+carriage return, a value over two lines, no empty line at the end or two, a version run together with what
+follows (`NATS/1.0503`), any three bytes as a status, and a name that is empty or even runs over a line end.
+Of a value both read, it drops what follows a zero byte, and a vertical tab or form feed at an end; this library
+keeps them. It takes a tab before a status for the status's first byte. Python's email parser, which reads the
+lines after the version, also takes the first four.
+
 async-nats's column is from reading its source, not from running it.
 
 The writer refuses a field that would change the message: a subject with a space or a line end in it, for
@@ -105,13 +114,21 @@ and the same cut short.
 parser has the Go parser's states under the same names. A mistake the project makes everywhere would not
 show. Neither shares source with async-nats, which this port follows.
 
+**Header blocks** pass both parsers unread, so they are asked about by themselves: 30,000 generated blocks, a
+third whole, a third with one edit and a third cut short. nats.c's own reader of headers judges the status, the
+description and each name's values, but keeps no order between names. Python's email parser judges the order, the
+names and the values, never the first line; it is no part of the NATS project and **counts as a second judge**.
+nats.c gives the same answer for 20,996 of the 30,000, and the email parser for 13,781 of the 16,860 whose first line
+is good; every other one is of a kind listed above. The 10,226 blocks read to their end are written again by
+`nats/write`: the email parser reads all of them the same, and nats.c all but 3,866, each with a value it cuts.
+
 Every message, field and refusal must agree, except where the table above says this library refuses more; each
 of those is recognised from the bytes. Each message read is then written by `nats/write` and given to the same
 parsers, where nothing may differ but the ids nats.c cannot hold. `UNSUB 1 0` and `UNSUB 1` count as one answer,
 since nats-server does the same for both. Both parsers are built unchanged, and what stands in for the rest of the
 server and the client is in `conformance/server` and `conformance/client`.
 
-**Not covered:** header blocks, which neither parser reads (they pass the bytes on), and async-nats itself.
+**Not covered:** async-nats itself.
 
 Building nats-server takes Go 1.27.5 (BSD-3-Clause) and the eleven modules its go.sum names. `run.py fetch` puts
 them beside the upstreams' sources and installs nothing; Go checks the modules against go.sum.
