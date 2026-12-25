@@ -91,8 +91,8 @@ cuts b p q =
   if p < q then
       case read usual (Part { buf = b, from = p, to = wrapping-sub-i64 q 1 }) of
         More _ -> cuts b p (wrapping-sub-i64 q 1)
-        _ -> false
-    else true
+        _ -> False
+    else True
 
 -- | The answer to the bytes from `p` to `n`.
 #[decreases(n - p)]
@@ -105,7 +105,7 @@ answer b n begun p said again =
           finish (string/concat-all ["no ", error-text e, " @", string/from-i64 (wrapping-sub-i64 p begun)]) said again
         Got m q ->
           let whole = wrapping-sub-i64 q p > 600 || cuts b p q in
-          if whole == false then finish "a cut message did not ask for more" said again
+          if whole == False then finish "a cut message did not ask for more" said again
             else if p < q then answer b n begun q ("; " : shown m : said) (written m : again)
             else finish "stood still" said again
     else finish "end" said again
