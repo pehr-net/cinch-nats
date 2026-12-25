@@ -1,6 +1,7 @@
-/* Answers a server's questions of conformance/questions.py with nats.c's parser: main FILE.
+/* Answers a server's questions of conformance/questions.py with nats.c's parser, and those that are a header
+ * block with its reader of headers: main FILE.
  *
- * nats.c's parser.c, buf.c and util.c are built as they are. This file stands in for the connection: the
+ * nats.c's parser.c, msg.c, hash.c, buf.c and util.c are built as they are. This file stands in for the connection: the
  * functions the parser calls with a message print it. Each question goes to a new parser whole. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,36 @@ static void text(const char *name, const char *b, int n)
     printf("%s ", name);
     put(b, n);
     printf("; ");
+}
+
+/* The names of a header block, each with its values, in the table's own order. A status and its
+ * description are under the names nats.c gives them, Status and Description. */
+static void block(const char *data, int size)
+{
+    natsMsg *m = NULL;
+    const char **keys = NULL;
+    int n = 0;
+    natsStatus s = natsMsg_create(&m, "s", 1, NULL, 0, data, size, size);
+
+    if (s == NATS_OK) s = natsMsgHeader_Keys(m, &keys, &n);
+    for (int i = 0; s == NATS_OK && i < n; i++)
+    {
+        const char **values = NULL;
+        int count = 0;
+
+        s = natsMsgHeader_Values(m, keys[i], &values, &count);
+        put(keys[i], (int) strlen(keys[i]));
+        for (int k = 0; s == NATS_OK && k < count; k++)
+        {
+            printf(" ");
+            put(values[k], (int) strlen(values[k]));
+        }
+        printf("; ");
+        free(values);
+    }
+    printf("%s", s == NATS_OK || s == NATS_NOT_FOUND ? "end" : "no");
+    free(keys);
+    natsMsg_free(m);
 }
 
 natsStatus natsConn_processMsg(natsConnection *nc, char *buf, int len)
@@ -80,6 +111,7 @@ int main(int argc, char **argv)
             free(nc->ps);
             free(nc);
         }
+        if (side == 'h') block(data, size);
         printf("\n");
         free(data);
     }

@@ -1,6 +1,6 @@
 """The questions this library and its judges are asked, the same for the same seed. Each is a letter, `c`
 for bytes a client sends and `s` for a server's, then a space, a length, a newline and that many bytes: a few
-messages one after another, or those with an edit, or cut short.
+messages one after another, or those with an edit, or cut short. `h` is for a header block by itself, `blocks`.
 """
 import random
 
@@ -84,6 +84,28 @@ def questions(seed, count):
         yield side, s
         yield side, edited(r, s)
         yield side, s[:r.randint(0, len(s))]
+
+
+VERSIONS = [b'NATS/1.0'] * 12 + [b'NATS/1.1', b'nats/1.0', b'NATS/1.0\t']
+STATUSES = [b' 503', b' 100 Idle Heartbeat', b' 404 No Messages', b'  408  Request Timeout ', b' 409\tx', b' 999 a', b' ', b' 99', b' 099', b' 1000', b' OK', b' 503x', b'503']
+NAMES = [b'a', b'A', b'Bar', b'X-Y_z.1', b'Nats-Msg-Id', b"!#$%&'*+-./;<=>?@[]^`{|}~", b'9', b'n' * 90]
+VALUES = [b'', b'x', b'b c', b'x:y', b'a  b\t c', b'\xc3\xa9', b'\xff\x85', b'\x00', b'q\x00r', b'\x0bv\x0c', b'\x1c', b'NATS/1.0', b'v' * 300]
+
+
+def block(r):
+    s = r.choice(VERSIONS) + (r.choice(STATUSES) if r.random() < 0.4 else b'') + b'\r\n'
+    for _ in range(r.choice([0, 1, 1, 2, 3, 5])):
+        s += r.choice(NAMES) + b':' + r.choice([b' ', b' ', b' ', b'', b'\t', b'  ']) + r.choice(VALUES) + r.choice([b'', b'', b'', b' ', b'\t ']) + b'\r\n'
+    return s + b'\r\n'
+
+
+def blocks(seed, count):
+    r = random.Random(seed)
+    for _ in range(count):
+        s = block(r)
+        yield 'h', s
+        yield 'h', edited(r, s)
+        yield 'h', s[:r.randint(1, len(s) - 1)]
 
 
 def pack(asked):

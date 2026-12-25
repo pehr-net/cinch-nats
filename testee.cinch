@@ -1,6 +1,8 @@
 -- | Answers conformance/questions.py's questions with this library: a file of questions in, a line of
 -- answer each out. A line is the messages read, `; ` after each, then `end`, `more` or `no`, and for `no`
 -- the reason and the position; then a tab, and the messages as nats/write writes them, in hexadecimal.
+-- For a header block (the letter `h`) the status and the fields stand where the messages do, and
+-- after the tab is the block nats/write makes of the fields.
 -- Bytes stand in hexadecimal after an `x`, and `-` is for a field that is not there.
 
 import data/bytes as bytes
@@ -10,11 +12,12 @@ import data/machine (wrapping-add-i64, wrapping-sub-i64)
 import data/string (String)
 import data/string as string
 import effect/process (args)
-import nats/error (error-text)
+import nats/error (Error, error-text)
+import nats/header as header
 import nats/message (Connect, Deliver, Failure, Info, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe, usual)
 import nats/part (NoNumber, Number, Part, between, byte-at, line-end, number-of, part-of)
 import nats/read (Got, More, Refused, read)
-import nats/write (write)
+import nats/write (header-block, write)
 import portlib/file (slurp)
 
 digit: I64 -> String
@@ -113,6 +116,28 @@ answer b n begun p said again =
 finish: String -> List String -> List String -> String
 finish what said again = string/concat-all [string/concat-all (reverse said), what, "\t", string/concat-all (reverse again), "\n"]
 
+-- | The answer to a header block.
+block: Part -> String
+block s = case header/start s of
+  header/BadStart e -> refused e 0 []
+  header/Started status p -> block-fields s s.to p (case status of
+    None -> []
+    Some x -> ["; ", string/concat-all ("status " : string/from-i64 x.code : field x.description [])]) []
+
+refused: Error -> I64 -> List String -> String
+refused e at said = finish (string/concat-all ["no ", error-text e, " @", string/from-i64 at]) said []
+
+#[decreases(n - p)]
+block-fields: Part -> I64 -> I64 -> List String -> List (Part, Part) -> String
+block-fields s n p said kept = case header/next s p of
+  header/Refused e -> refused e (wrapping-sub-i64 p s.from) said
+  header/End -> (case header-block (reverse kept) of
+    Err e -> finish (string/concat "read and not written: " (error-text e)) said []
+    Ok b -> finish "end" said [string/concat-all (hex (part-of b) [])])
+  header/Field name value q ->
+    if p < n && p < q then block-fields s n q ("; " : string/concat-all ("field" : field name (field value [])) : said) ((name, value) : kept)
+      else finish "stood still" said []
+
 -- | Each question is a letter, a space, its length in digits, a newline and its bytes.
 #[decreases(n - p)]
 answers: Bytes -> I64 -> I64 -> List String -> List String
@@ -125,7 +150,7 @@ answers b n p acc =
         NoNumber -> "a question without a length\n" : acc
         Number size ->
           let next = wrapping-add-i64 from size in
-          let more = answer b next from from [] [] : acc in
+          let more = (if byte-at b p == 104 then block (between all from next) else answer b next from from [] []) : acc in
           if p < next then answers b n next more else more
     else acc
 

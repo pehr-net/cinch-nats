@@ -6,7 +6,7 @@ set -eo pipefail
 at="$PORT_CACHE/conformance"; mkdir -p "$at"
 c="$PORT_SRC/nats.c/src"
 cc -O1 -D_GNU_SOURCE -I"$c" -I"$c/include" -ffunction-sections -fdata-sections -Wl,--gc-sections \
-  -o "$at/client" conformance/client/main.c "$c/parser.c" "$c/buf.c" "$c/util.c"
+  -o "$at/client" conformance/client/main.c "$c/parser.c" "$c/msg.c" "$c/hash.c" "$c/buf.c" "$c/util.c"
 
 server="$PORT_SRC/nats-server"
 python3 -I -c '
