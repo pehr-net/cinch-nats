@@ -169,6 +169,10 @@ written in Python, 3.4 to 4.9 times as long as cinch-nats. `run.py compare` time
 in one process and on one clock (compare.cinch): messages of 16 bytes, messages of 128 bytes with three headers, all
 read, and messages of 4,096 bytes. There is no network and no `PING`, `INFO` or error among them.
 
+**These times are of the library before its reader was changed, and it has not been timed since.** The reader now keeps
+the words of a line as positions instead of making a list of them. By callgrind's count it runs 41% fewer instructions
+for the small messages, 32% fewer for those with headers and 42% fewer for the large ones; that is a count, not a time.
+
 **async-nats's column is its internal reader without its network code, not a function its users can call.** Its own source
 files for reading are built unchanged from the pinned commit; none is committed here.
 

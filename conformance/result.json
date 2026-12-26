@@ -2,8 +2,8 @@
  "suite": "generated client and server messages, whole, split, joined and damaged, read and written again, held against nats-server's parser for what a client sends and nats.c's for what a server sends; and header blocks, against nats.c's reader of headers and Python's email parser",
  "passed": 141268,
  "total": 141268,
- "date": "2026-12-25",
- "port_commit": "6ca02195f",
+ "date": "2026-12-26",
+ "port_commit": "3640a6a45",
  "sections": {
   "read, nats-server": {
    "passed": 28393,
