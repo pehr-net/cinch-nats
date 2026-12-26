@@ -8,9 +8,9 @@
 -- (`try_read_op`), async-nats/src/header.rs, async-nats/src/status.rs.
 
 import data/core (None, Option, Some)
-import data/machine (wrapping-add-i64)
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
 import nats/error (BadHeaderName, BadHeaderVersion, BadStatus, BareNewline, Error, HeadersEndEarly, HeadersUnended, StrayReturn)
-import nats/part (NoNumber, Number, Part, between, blank-from, byte-at, is-blank, line-end, number-of, past-blanks, size-of)
+import nats/part (Part, between, blank-from, byte-at, is-blank, line-end, number-in, past-blanks)
 
 export Status (..), Start (..), Step (..)
 export start, next, is-name
@@ -29,62 +29,67 @@ data Step
   | End
   | Refused Error
 
--- | A line's text and the position after it.
-data Line
-  | Line Part I64
-  | BadLine Error
-
-line-at: Part -> I64 -> Line
+-- | Where the text of the line from `p` ends, which is two bytes before the next line, or a negative
+-- number that `line-fault` names.
+line-at: Part -> I64 -> I64
 line-at s p =
   let e = line-end s.buf s.to p in
   let q = wrapping-add-i64 e 1 in
-  if e >= s.to then BadLine HeadersUnended
-    else if byte-at s.buf e /= 13 then BadLine BareNewline
-    else if q >= s.to then BadLine HeadersUnended
-    else if byte-at s.buf q /= 10 then BadLine StrayReturn
-    else Line (between s p e) (wrapping-add-i64 q 1)
+  if e >= s.to then -1
+    else if byte-at s.buf e /= 13 then -2
+    else if q >= s.to then -1
+    else if byte-at s.buf q /= 10 then -3
+    else e
+
+line-fault: I64 -> Error
+line-fault x = if x == -1 then HeadersUnended else if x == -2 then BareNewline else StrayReturn
 
 -- | The version line of the block `s`.
 start: Part -> Start
-start s = case line-at s s.from of
-  BadLine e -> BadStart e
-  Line x after ->
-    let v = wrapping-add-i64 x.from 8 in
-    if size-of x < 8 then BadStart BadHeaderVersion
-      else if versioned x && (v == x.to || is-blank (byte-at x.buf v)) then
-        let words = trimmed (between x v x.to) in
-        if words.from >= words.to then Started None after else status words after
-      else BadStart BadHeaderVersion
+start s =
+  let b = s.buf in
+  let p = s.from in
+  let e = line-at s p in
+  let v = wrapping-add-i64 p 8 in
+  let after = wrapping-add-i64 e 2 in
+  if e < 0 then BadStart (line-fault e)
+    else if v > e then BadStart BadHeaderVersion
+    else if versioned b p && (v == e || is-blank (byte-at b v)) then
+      let from = past-blanks b e v in
+      if from >= e then Started None after else status s from (last-end b from from e) after
+    else BadStart BadHeaderVersion
 
--- | Whether a line begins with `NATS/1.0`.
-versioned: Part -> Bool
-versioned x = same x 0 78 && same x 1 65 && same x 2 84 && same x 3 83 && same x 4 47 && same x 5 49 && same x 6 46 && same x 7 48
+-- | Whether the bytes from `p` begin with `NATS/1.0`.
+versioned: Bytes -> I64 -> Bool
+versioned b p = same b p 0 78 && same b p 1 65 && same b p 2 84 && same b p 3 83 && same b p 4 47 && same b p 5 49 && same b p 6 46 && same b p 7 48
 
-same: Part -> I64 -> I64 -> Bool
-same x i c = byte-at x.buf (wrapping-add-i64 x.from i) == c
+same: Bytes -> I64 -> I64 -> I64 -> Bool
+same b p i c = byte-at b (wrapping-add-i64 p i) == c
 
-status: Part -> I64 -> Start
-status words after =
-  let w = blank-from words.buf words.to words.from in
-  let code = between words words.from w in
-  case number-of code of
-    NoNumber -> BadStart BadStatus
-    Number n ->
-      if size-of code == 3 && n >= 100 then
-          Started (Some (Status { code = n, description = between words (past-blanks words.buf words.to w) words.to })) after
-        else BadStart BadStatus
+-- | The status and its words, from `from` up to `to`.
+status: Part -> I64 -> I64 -> I64 -> Start
+status s from to after =
+  let w = blank-from s.buf to from in
+  let n = number-in s.buf from w in
+  if wrapping-sub-i64 w from == 3 && n >= 100 then
+      let x = Status { code = n, description = between s (past-blanks s.buf to w) to } in
+      Started (Some x) after
+    else BadStart BadStatus
 
 -- | The field at `p`.
 next: Part -> I64 -> Step
-next s p = case line-at s p of
-  BadLine e -> Refused e
-  Line x after ->
-    if x.from >= x.to then (if after == s.to then End else Refused HeadersEndEarly)
-      else
-        let c = name-end x.buf x.to x.from in
-        if c > x.from && c < x.to && byte-at x.buf c == 58 then
-            Field (between x x.from c) (trimmed (between x (wrapping-add-i64 c 1) x.to)) after
-          else Refused BadHeaderName
+next s p =
+  let b = s.buf in
+  let e = line-at s p in
+  let after = wrapping-add-i64 e 2 in
+  if e < 0 then Refused (line-fault e)
+    else if p >= e then (if after == s.to then End else Refused HeadersEndEarly)
+    else
+      let c = name-end b e p in
+      if c > p && c < e && byte-at b c == 58 then
+          let from = past-blanks b e (wrapping-add-i64 c 1) in
+          Field (between s p c) (between s from (last-end b from from e)) after
+        else Refused BadHeaderName
 
 -- | Whether a part can be a field's name.
 is-name: Part -> Bool
@@ -99,12 +104,6 @@ name-end b n p =
       let c = byte-at b p in
       if c > 32 && c < 127 && c /= 58 then name-end b n (wrapping-add-i64 p 1) else p
     else n
-
--- | A part without the spaces and tabs around it.
-trimmed: Part -> Part
-trimmed s =
-  let p = past-blanks s.buf s.to s.from in
-  between s p (last-end s.buf p p s.to)
 
 -- | The position after the last byte from `p` up to `n` that is neither space nor tab, or `end`,
 -- the position after the last one seen.

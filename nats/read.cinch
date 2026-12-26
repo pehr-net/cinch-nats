@@ -16,12 +16,11 @@
 -- (`try_read_op`), for what a server sends. async-nats does not read what a client sends; that part
 -- follows the published protocol.
 
-import data/core (Cons, List, Nil, None, Option, Some)
-import data/list as list
+import data/core (None, Option, Some)
 import data/machine (wrapping-add-i64, wrapping-sub-i64)
 import nats/error (BadNumber, BareNewline, Error, HeadersPastEnd, LineTooLong, MissingArguments, MissingPayloadEnd, PayloadTooLarge, StrayReturn, TooManyArguments, UnknownOperation)
 import nats/message (Connect, Deliver, Failure, Info, Limits, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe)
-import nats/part (NoNumber, Number, Part, between, blank-from, byte-at, line-end, number-of, past-blanks, word-key)
+import nats/part (Part, between, blank-from, byte-at, line-end, number-in, past-blanks, word-key)
 
 export Step (..), read
 
@@ -65,121 +64,181 @@ ended limits s start e =
       let q = wrapping-add-i64 e 1 in
       if q >= s.to then More 1
         else if byte-at s.buf q /= 10 then Refused StrayReturn
-        else operation limits s (between s start e) (wrapping-add-i64 q 1)
+        else operation limits s start e (wrapping-add-i64 q 1)
 
--- | The message that the control line `line` begins; `after` is the position after the line's end.
--- Each name is `word-key`'s number for it.
-operation: Limits -> Part -> Part -> I64 -> Step
-operation limits s line after =
-  let w = blank-from line.buf line.to line.from in
-  let rest = between line (past-blanks line.buf line.to w) line.to in
-  case word-key (between line line.from w) of
-    6180925031 -> alone Ping rest after                                     -- ping
-    6181318247 -> alone Pong rest after                                     -- pong
-    19623787 -> alone Okay rest after                                        -- +ok
-    5056590450 -> text Failure rest after                                    -- -err
-    6063810159 -> text Info rest after                                      -- info
-    100046136821506932 -> text Connect rest after                            -- connect
-    24343906 -> subscribe (arguments rest) after                             -- sub
-    1603875861858 -> unsubscribe (arguments rest) after                      -- unsub
-    24147298 -> publish limits s (arguments rest) after                      -- pub
-    6047167842 -> publish-headers limits s (arguments rest) after           -- hpub
-    23950183 -> deliver limits s (arguments rest) after                      -- msg
-    6046970727 -> deliver-headers limits s (arguments rest) after           -- hmsg
+-- | The message that the control line from `start` up to `e` begins; `after` is the position after the
+-- line's end. Each name is `word-key`'s number for it.
+operation: Limits -> Part -> I64 -> I64 -> I64 -> Step
+operation limits s start e after =
+  let w = blank-from s.buf e start in
+  let p = past-blanks s.buf e w in
+  case word-key s.buf start w of
+    6180925031 -> alone Ping p e after                                      -- ping
+    6181318247 -> alone Pong p e after                                      -- pong
+    19623787 -> alone Okay p e after                                         -- +ok
+    5056590450 -> text Failure s p e after                                   -- -err
+    6063810159 -> text Info s p e after                                     -- info
+    100046136821506932 -> text Connect s p e after                           -- connect
+    24343906 -> subscribe s p e after                                        -- sub
+    1603875861858 -> unsubscribe s p e after                                 -- unsub
+    24147298 -> publish limits s p e after                                   -- pub
+    6047167842 -> publish-headers limits s p e after                        -- hpub
+    23950183 -> deliver limits s p e after                                   -- msg
+    6046970727 -> deliver-headers limits s p e after                        -- hmsg
     _ -> Refused UnknownOperation
 
-alone: Message -> Part -> I64 -> Step
-alone m rest after = if rest.from < rest.to then Refused TooManyArguments else Got m after
+alone: Message -> I64 -> I64 -> I64 -> Step
+alone m p e after = if p < e then Refused TooManyArguments else Got m after
 
 -- | A message whose one argument is the rest of the line, blanks inside it and after it kept.
-text: (Part -> Message) -> Part -> I64 -> Step
-text made rest after = if rest.from < rest.to then Got (made rest) after else Refused MissingArguments
+text: (Part -> Message) -> Part -> I64 -> I64 -> I64 -> Step
+text made s p e after = if p < e then Got (made (between s p e)) after else Refused MissingArguments
 
 -- Arguments ------------------------------------------------------------------------------------
+--
+-- Each function finds its line's words from the first, at `p1`: word k runs from `pk` up to `wk`, and
+-- `pk` is `e`, the line's end, when there are fewer than k. The words are kept as positions, not in a
+-- list, so a message takes memory only for what it is made of.
 
--- | The words of `s`, at most six, which is one more than any message has.
-arguments: Part -> List Part
-arguments s = arguments-from s 6 []
+subscribe: Part -> I64 -> I64 -> I64 -> Step
+subscribe s p1 e after =
+  let b = s.buf in
+  let w1 = blank-from b e p1 in
+  let p2 = past-blanks b e w1 in
+  let w2 = blank-from b e p2 in
+  let p3 = past-blanks b e w2 in
+  let w3 = blank-from b e p3 in
+  if p2 >= e then Refused MissingArguments
+    else if p3 >= e then Got (Subscribe (between s p1 w1) None (between s p2 w2)) after
+    else if past-blanks b e w3 < e then Refused TooManyArguments
+    else Got (Subscribe (between s p1 w1) (Some (between s p2 w2)) (between s p3 w3)) after
 
-#[decreases(k)]
-arguments-from: Part -> Nat -> List Part -> List Part
-arguments-from s k acc =
-  if k == 0 then list/reverse acc
-    else if s.from < s.to then
-      let w = blank-from s.buf s.to s.from in
-      arguments-from (between s (past-blanks s.buf s.to w) s.to) (k - 1) (between s s.from w : acc)
-    else list/reverse acc
+unsubscribe: Part -> I64 -> I64 -> I64 -> Step
+unsubscribe s p1 e after =
+  let b = s.buf in
+  let w1 = blank-from b e p1 in
+  let p2 = past-blanks b e w1 in
+  let w2 = blank-from b e p2 in
+  if p1 >= e then Refused MissingArguments
+    else if p2 >= e then Got (Unsubscribe (between s p1 w1) None) after
+    else if past-blanks b e w2 < e then Refused TooManyArguments
+    else
+      let n = number-in b p2 w2 in
+      if n < 0 then Refused BadNumber else Got (Unsubscribe (between s p1 w1) (Some n)) after
 
-subscribe: List Part -> I64 -> Step
-subscribe args after = case args of
-  [subject, sid] -> Got (Subscribe subject None sid) after
-  [subject, group, sid] -> Got (Subscribe subject (Some group) sid) after
-  _ -> miscounted args 2
+publish: Limits -> Part -> I64 -> I64 -> I64 -> Step
+publish limits s p1 e after =
+  let b = s.buf in
+  let w1 = blank-from b e p1 in
+  let p2 = past-blanks b e w1 in
+  let w2 = blank-from b e p2 in
+  let p3 = past-blanks b e w2 in
+  let w3 = blank-from b e p3 in
+  if p2 >= e then Refused MissingArguments
+    else if p3 >= e then published limits s p1 w1 None after (number-in b p2 w2)
+    else if past-blanks b e w3 < e then Refused TooManyArguments
+    else published limits s p1 w1 (Some (between s p2 w2)) after (number-in b p3 w3)
 
-unsubscribe: List Part -> I64 -> Step
-unsubscribe args after = case args of
-  [sid] -> Got (Unsubscribe sid None) after
-  [sid, most] -> case number-of most of
-    NoNumber -> Refused BadNumber
-    Number n -> Got (Unsubscribe sid (Some n)) after
-  _ -> miscounted args 1
+published: Limits -> Part -> I64 -> I64 -> Option Part -> I64 -> I64 -> Step
+published limits s p w reply after n =
+  let x = lacking limits s after 0 n in
+  let z = wrapping-add-i64 after n in
+  if x /= 0 then stopped x
+    else Got (Publish (between s p w) reply None (between s after z)) (wrapping-add-i64 z 2)
 
-publish: Limits -> Part -> List Part -> I64 -> Step
-publish limits s args after = case args of
-  [subject, size] -> with-payload limits s (Publish subject None None) size after
-  [subject, reply, size] -> with-payload limits s (Publish subject (Some reply) None) size after
-  _ -> miscounted args 2
+publish-headers: Limits -> Part -> I64 -> I64 -> I64 -> Step
+publish-headers limits s p1 e after =
+  let b = s.buf in
+  let w1 = blank-from b e p1 in
+  let p2 = past-blanks b e w1 in
+  let w2 = blank-from b e p2 in
+  let p3 = past-blanks b e w2 in
+  let w3 = blank-from b e p3 in
+  let p4 = past-blanks b e w3 in
+  let w4 = blank-from b e p4 in
+  if p3 >= e then Refused MissingArguments
+    else if p4 >= e then published-headers limits s p1 w1 None after (number-in b p2 w2) (number-in b p3 w3)
+    else if past-blanks b e w4 < e then Refused TooManyArguments
+    else published-headers limits s p1 w1 (Some (between s p2 w2)) after (number-in b p3 w3) (number-in b p4 w4)
 
-publish-headers: Limits -> Part -> List Part -> I64 -> Step
-publish-headers limits s args after = case args of
-  [subject, headers, size] -> with-headers limits s (\h -> Publish subject None (Some h)) headers size after
-  [subject, reply, headers, size] -> with-headers limits s (\h -> Publish subject (Some reply) (Some h)) headers size after
-  _ -> miscounted args 3
+published-headers: Limits -> Part -> I64 -> I64 -> Option Part -> I64 -> I64 -> I64 -> Step
+published-headers limits s p w reply after h n =
+  let x = lacking limits s after h n in
+  let m = wrapping-add-i64 after h in
+  let z = wrapping-add-i64 after n in
+  if x /= 0 then stopped x
+    else Got (Publish (between s p w) reply (Some (between s after m)) (between s m z)) (wrapping-add-i64 z 2)
 
-deliver: Limits -> Part -> List Part -> I64 -> Step
-deliver limits s args after = case args of
-  [subject, sid, size] -> with-payload limits s (Deliver subject sid None None) size after
-  [subject, sid, reply, size] -> with-payload limits s (Deliver subject sid (Some reply) None) size after
-  _ -> miscounted args 3
+deliver: Limits -> Part -> I64 -> I64 -> I64 -> Step
+deliver limits s p1 e after =
+  let b = s.buf in
+  let w1 = blank-from b e p1 in
+  let p2 = past-blanks b e w1 in
+  let w2 = blank-from b e p2 in
+  let p3 = past-blanks b e w2 in
+  let w3 = blank-from b e p3 in
+  let p4 = past-blanks b e w3 in
+  let w4 = blank-from b e p4 in
+  if p3 >= e then Refused MissingArguments
+    else if p4 >= e then delivered limits s p1 w1 p2 w2 None after (number-in b p3 w3)
+    else if past-blanks b e w4 < e then Refused TooManyArguments
+    else delivered limits s p1 w1 p2 w2 (Some (between s p3 w3)) after (number-in b p4 w4)
 
-deliver-headers: Limits -> Part -> List Part -> I64 -> Step
-deliver-headers limits s args after = case args of
-  [subject, sid, headers, size] -> with-headers limits s (\h -> Deliver subject sid None (Some h)) headers size after
-  [subject, sid, reply, headers, size] -> with-headers limits s (\h -> Deliver subject sid (Some reply) (Some h)) headers size after
-  _ -> miscounted args 4
+delivered: Limits -> Part -> I64 -> I64 -> I64 -> I64 -> Option Part -> I64 -> I64 -> Step
+delivered limits s p1 w1 p2 w2 reply after n =
+  let x = lacking limits s after 0 n in
+  let z = wrapping-add-i64 after n in
+  if x /= 0 then stopped x
+    else Got (Deliver (between s p1 w1) (between s p2 w2) reply None (between s after z)) (wrapping-add-i64 z 2)
 
--- | The refusal of a line with fewer than `fewest` arguments, or else too many.
-miscounted: List Part -> Int -> Step
-miscounted args fewest = if list/length args < fewest then Refused MissingArguments else Refused TooManyArguments
+deliver-headers: Limits -> Part -> I64 -> I64 -> I64 -> Step
+deliver-headers limits s p1 e after =
+  let b = s.buf in
+  let w1 = blank-from b e p1 in
+  let p2 = past-blanks b e w1 in
+  let w2 = blank-from b e p2 in
+  let p3 = past-blanks b e w2 in
+  let w3 = blank-from b e p3 in
+  let p4 = past-blanks b e w3 in
+  let w4 = blank-from b e p4 in
+  let p5 = past-blanks b e w4 in
+  let w5 = blank-from b e p5 in
+  if p4 >= e then Refused MissingArguments
+    else if p5 >= e then delivered-headers limits s p1 w1 p2 w2 None after (number-in b p3 w3) (number-in b p4 w4)
+    else if past-blanks b e w5 < e then Refused TooManyArguments
+    else delivered-headers limits s p1 w1 p2 w2 (Some (between s p3 w3)) after (number-in b p4 w4) (number-in b p5 w5)
+
+delivered-headers: Limits -> Part -> I64 -> I64 -> I64 -> I64 -> Option Part -> I64 -> I64 -> I64 -> Step
+delivered-headers limits s p1 w1 p2 w2 reply after h n =
+  let x = lacking limits s after h n in
+  let m = wrapping-add-i64 after h in
+  let z = wrapping-add-i64 after n in
+  if x /= 0 then stopped x
+    else Got (Deliver (between s p1 w1) (between s p2 w2) reply (Some (between s after m)) (between s m z)) (wrapping-add-i64 z 2)
 
 -- Payloads ---------------------------------------------------------------------------------------
 
-with-payload: Limits -> Part -> (Part -> Message) -> Part -> I64 -> Step
-with-payload limits s made size after = case number-of size of
-  NoNumber -> Refused BadNumber
-  Number n -> if n > limits.payload then Refused PayloadTooLarge else whole s made after after n
-
--- | `headers` and `size` are the header block's size and that of the block and the payload together.
-with-headers: Limits -> Part -> (Part -> Part -> Message) -> Part -> Part -> I64 -> Step
-with-headers limits s made headers size after = case number-of headers of
-  NoNumber -> Refused BadNumber
-  Number h -> case number-of size of
-    NoNumber -> Refused BadNumber
-    Number n ->
-      if h > n then Refused HeadersPastEnd
-        else if n > limits.payload then Refused PayloadTooLarge
-        else
-          let middle = wrapping-add-i64 after h in
-          whole s (made (between s after middle)) after middle n
-
--- | The message, when the `n` bytes after its line and the line end behind them are there. The
--- payload runs from `middle` to the last of the `n`. `n` has at most nine digits.
-whole: Part -> (Part -> Message) -> I64 -> I64 -> I64 -> Step
-whole s made after middle n =
+-- | What keeps the `n` bytes from `after`, `h` of them headers, and the line end behind them from being
+-- a message's: 0 for nothing, how many bytes are missing at least, or a negative number that `stopped`
+-- names. `h` and `n` are `number-in`'s, so each is -1 or has at most nine digits.
+lacking: Limits -> Part -> I64 -> I64 -> I64 -> I64
+lacking limits s after h n =
   let left = wrapping-sub-i64 s.to after in
-  let e = wrapping-add-i64 after n in
-  if left <= n then More (wrapping-add-i64 (wrapping-sub-i64 n left) 2)
-    else if byte-at s.buf e /= 13 then Refused MissingPayloadEnd
-    else if left == wrapping-add-i64 n 1 then More 1
-    else if byte-at s.buf (wrapping-add-i64 e 1) /= 10 then Refused MissingPayloadEnd
-    else Got (made (between s middle e)) (wrapping-add-i64 e 2)
+  let z = wrapping-add-i64 after n in
+  if h < 0 || n < 0 then -1
+    else if h > n then -2
+    else if n > limits.payload then -3
+    else if left <= n then wrapping-add-i64 (wrapping-sub-i64 n left) 2
+    else if byte-at s.buf z /= 13 then -4
+    else if left == wrapping-add-i64 n 1 then 1
+    else if byte-at s.buf (wrapping-add-i64 z 1) /= 10 then -4
+    else 0
+
+-- | The answer for a number of `lacking`'s that is not 0.
+stopped: I64 -> Step
+stopped x =
+  if x > 0 then More x
+    else if x == -1 then Refused BadNumber
+    else if x == -2 then Refused HeadersPastEnd
+    else if x == -3 then Refused PayloadTooLarge
+    else Refused MissingPayloadEnd
