@@ -15,7 +15,7 @@ import effect/process (args)
 import nats/error (Error, error-text)
 import nats/header as header
 import nats/message (Connect, Deliver, Failure, Info, Message, Okay, Ping, Pong, Publish, Subscribe, Unsubscribe, usual)
-import nats/part (NoNumber, Number, Part, between, byte-at, line-end, number-of, part-of)
+import nats/part (Part, between, byte-at, line-end, number-in, part-of)
 import nats/read (Got, More, Refused, read)
 import nats/write (header-block, write)
 import portlib/file (slurp)
@@ -146,10 +146,10 @@ answers b n p acc =
       let all = part-of b in
       let e = line-end b n p in
       let from = wrapping-add-i64 e 1 in
-      case number-of (between all (wrapping-add-i64 p 2) e) of
-        NoNumber -> "a question without a length\n" : acc
-        Number size ->
-          let next = wrapping-add-i64 from size in
+      let size = number-in b (wrapping-add-i64 p 2) e in
+      let next = wrapping-add-i64 from size in
+      if size < 0 then "a question without a length\n" : acc
+        else
           let more = (if byte-at b p == 104 then block (between all from next) else answer b next from from [] []) : acc in
           if p < next then answers b n next more else more
     else acc
