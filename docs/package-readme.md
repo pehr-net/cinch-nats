@@ -3,6 +3,11 @@
 Finds where a message of the NATS client protocol ends in the bytes received so far, by a library
 written in Cinch. Linux, 64-bit. No networking.
 
+**Many short messages in one large buffer are slow through `next_message`, from Rust and Python** (found 2026-12-26).
+Each call copies the whole buffer it is given, so the cost is far more than the messages' size. By calculation, not
+measured: reading 1 MiB of `+OK` lines, each call given all that is left, copies some 110 GB. Until this is repaired, pass
+a short window of the buffer first, and more only when the answer is 0, which says that the message needs it.
+
 ```python
 import cinch_nats
 

@@ -11,6 +11,12 @@ the Cinch project. Where this library misreads a message, the bug is ours.
 
 ## Status
 
+**Many short messages in one large buffer are slow through `next_message`, from Rust and Python** (found 2026-12-26).
+Each call copies the whole buffer it is given, so the cost is far more than the messages' size. By calculation, not
+measured: reading 1 MiB of `+OK` lines, each call given all that is left, copies some 110 GB. Until this is repaired, pass
+a short window of the buffer first, and more only when the answer is 0, which says that the message needs it. From
+Cinch, `read` copies nothing.
+
 As of 2026-12-25 the reader, the header reader and the writer compile with the pinned Cinch, and their 25 tests by
 hand pass. Compared with nats-server's and nats.c's parsers on 60,016 pieces of a stream, it differs only in the
 ways listed below (Conformance); both come from the NATS project, so they count as one judge. **Header blocks have two**:
