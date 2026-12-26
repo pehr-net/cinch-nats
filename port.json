@@ -346,9 +346,9 @@
   "compare": {
    "subject": "read the messages a NATS server sends",
    "cases": {
-    "small": "read 4,000 messages of 16 bytes",
-    "headers": "read 2,000 messages of 128 bytes with three headers each",
-    "large": "read 1,000 messages of 4,096 bytes"
+    "small-12k": "read 4,000 messages of 16 bytes, three times",
+    "headers-4k": "read 2,000 messages of 128 bytes with three headers each, twice",
+    "large-6k": "read 1,000 messages of 4,096 bytes, six times"
    }
   }
  }

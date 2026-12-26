@@ -1,6 +1,6 @@
 //! async-nats's side of compare.cinch: `Connection::read_op`, which its client calls for every message,
 //! over a stream held in memory. The loop is here and not in Cinch, so it pays for one call through the
-//! route a timed case.
+//! route a reading of the stream.
 //!
 //! `connection`, `header`, `status` and `subject` are async-nats's own files, unchanged. What they take from
 //! the rest of that crate is below: the types a message is handed over in are copied from its src/lib.rs

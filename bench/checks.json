@@ -7,7 +7,7 @@
   "nats-py": {"checks": ["the control line's end", "the operation's name", "the number of arguments", "the payload size is a number", "the whole message is there", "the subscription id is a number"],
    "read": "nats-py 2.17.0, nats/protocol/parser.py, Parser.parse"}
  },
- "headers": {
+ "headers-4k": {
   "cinch-nats": {"checks": ["the control line's end", "the operation's name", "the number of arguments", "the payload size is a number", "the whole message is there", "lone line breaks in the control line", "the control line's length limit", "the payload's size limit", "the line end after the payload", "the header size is a number", "a colon in each header line", "header names are ASCII without blanks", "headers no longer than the message", "the header block's version line", "header names have no control characters", "the header block ends in an empty line", "lone line breaks in the headers"],
    "read": "nats/read.cinch and nats/part.cinch at 89c4c13, nats/header.cinch"},
   "async-nats-reader": {"checks": ["the control line's end", "the operation's name", "the number of arguments", "the payload size is a number", "the whole message is there", "the subscription id is a number", "UTF-8 of the control line", "the header size is a number", "a colon in each header line", "header names are ASCII without blanks", "headers no longer than the message", "the header block's version line", "header names have no control characters", "UTF-8 of the headers"],

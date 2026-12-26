@@ -5,20 +5,22 @@
 --
 -- Three cases, each a call per library per round, timed around that one call by portbench's clocks
 -- (competitors/src/clocks.rs), so no library pays process start-up. Each reads a whole stream of what a
--- server sends (bench/input.py):
+-- server sends (bench/input.py), several times over so that the fastest library's call takes at least a
+-- millisecond. The same stream is read again, and not a longer one, so that it stays in the cache:
 --
---   small      messages of 16 bytes.
---   headers    messages of 128 bytes with three headers, each header read.
---   large      messages of 4,096 bytes.
+--   small-12k      4,000 messages of 16 bytes, three times.
+--   headers-4k     2,000 messages of 128 bytes with three headers, each header read, twice.
+--   large-6k       1,000 messages of 4,096 bytes, six times.
 --
--- The answer adds up, for each message, one and the bytes of its subject, its payload and its headers'
+-- The answer adds up, for each message read, one and the bytes of its subject, its payload and its headers'
 -- names and values.
 --
 -- The three do not do the same work. This library reads from a buffer that has the stream and gives ranges
 -- of it, copying nothing. The other two are fed as their clients are from a socket: async-nats copies the
 -- stream into its read buffer, 65,535 bytes long, and gives payloads that share it and copies of the rest;
 -- nats-py takes pieces of 32,768 bytes and copies each field. Their loops are in their own languages
--- (competitors/src/lib.rs, bench/pyreader.py), so each pays for one call through the route a case.
+-- (competitors/src/lib.rs, bench/pyreader.py), so each pays for one call through the route a
+-- reading of the stream.
 --
 -- Prints one line per case, library and round: case, library, wall ns, the calling thread's CPU
 -- ns, the process's CPU ns, the CPU the call started and ended on, and the answer. The rounds
@@ -109,28 +111,37 @@ timed workload name call = do
     wrapping-sub-i64 t1 t0, wrapping-sub-i64 h1 h0, wrapping-sub-i64 p1 p0, c0, c1, answer]) " ")))
 
 -- | What every library works on.
-data Stream = { name: String, bytes: Bytes, rust: Held, python: Held }
+data Stream = { name: String, times: Nat, bytes: Bytes, rust: Held, python: Held }
+
+-- | The sum of `call`'s answers, called `k` times.
+#[decreases(k)]
+repeated: Nat -> I64 -> (Unit -> [IO] I64) -> [IO] I64
+repeated k sum call =
+  if k == 0 then sum else do
+    answer <- call ()
+    repeated (k - 1) (wrapping-add-i64 sum answer) call
 
 or-empty: Option Bytes -> Bytes
 or-empty o = case o of
   None -> bytes/new 0
   Some b -> b
 
-stream: String -> String -> [IO] Stream
-stream dir name = do
-  let path = string/concat-all [dir, "/", name]
+-- | The case `name`, which reads the stream in `file` `times` times.
+stream: String -> String -> Nat -> String -> [IO] Stream
+stream dir name times file = do
+  let path = string/concat-all [dir, "/", file]
   got <- slurp path
   let b = or-empty got
   rust <- with-bytes b (\x -> rs-work x)
-  file <- py-str path
-  python <- py-stream file
-  Stream { name = name, bytes = b, rust = rust, python = python }
+  at <- py-str path
+  python <- py-stream at
+  Stream { name = name, times = times, bytes = b, rust = rust, python = python }
 
 case-of: Stream -> [IO] Unit
 case-of s = do
-  _ <- timed s.name "cinch-nats" (\_ -> messages s.bytes (part-of s.bytes).to 0 0)
-  _ <- timed s.name "async-nats-reader" (\_ -> rs-messages s.rust)
-  timed s.name "nats-py" (\_ -> py-messages s.python)
+  _ <- timed s.name "cinch-nats" (\_ -> repeated s.times 0 (\_ -> messages s.bytes (part-of s.bytes).to 0 0))
+  _ <- timed s.name "async-nats-reader" (\_ -> repeated s.times 0 (\_ -> rs-messages s.rust))
+  timed s.name "nats-py" (\_ -> repeated s.times 0 (\_ -> py-messages s.python))
 
 #[decreases(k)]
 rounds: Stream -> Stream -> Stream -> Nat -> [IO] Unit
@@ -147,9 +158,9 @@ main = do
   case words of
     Ok (Cons dir _) -> do
       k <- rounds-from 21
-      small <- stream dir "small"
-      with-headers <- stream dir "headers"
-      large <- stream dir "large"
+      small <- stream dir "small-12k" 3 "small"
+      with-headers <- stream dir "headers-4k" 2 "headers"
+      large <- stream dir "large-6k" 6 "large"
       _ <- rounds small with-headers large (nat-of k)
       0
     _ -> 2

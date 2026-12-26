@@ -173,6 +173,10 @@ read, and messages of 4,096 bytes. There is no network and no `PING`, `INFO` or 
 the words of a line as positions instead of making a list of them. By callgrind's count it runs 41% fewer instructions
 for the small messages, 32% fewer for those with headers and 42% fewer for the large ones; that is a count, not a time.
 
+The calls timed from now on are longer: each reads its stream several times over, so that the fastest reader takes at
+least a millisecond. In the calls below that took as little as 0.2, `large` came out between 1.3 and 1.6 from one
+launch to the next. The cases have new names, and their times are not to be compared with these.
+
 **async-nats's column is its internal reader without its network code, not a function its users can call.** Its own source
 files for reading are built unchanged from the pinned commit; none is committed here.
 

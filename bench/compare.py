@@ -33,7 +33,7 @@ WARMUP = 1
 LAUNCHES = 10
 # Every library checks each read against the end of its buffer, and refuses bytes that are no message. What else each
 # checks differs: bench/checks.json, which record.py copies into the record.
-INPUTS = {case: {name: "verified" for name in (OURS, "async-nats-reader", "nats-py")} for case in ("small", "headers", "large")}
+INPUTS = {case: {name: "verified" for name in (OURS, "async-nats-reader", "nats-py")} for case in ("small-12k", "headers-4k", "large-6k")}
 
 
 def implementations():
